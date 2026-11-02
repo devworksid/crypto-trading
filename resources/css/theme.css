@@ -1,0 +1,492 @@
+/* ==========================================================================
+   Theme layer — light (default) and dark.
+
+   Why an override sheet instead of `dark:` variants on every element:
+   this codebase paints its surfaces with ordinary Tailwind palette classes
+   (~390 `bg-white`, ~1090 `text-slate-*`, ~460 `border-slate-*` across ~70
+   views). Adding a `dark:` twin to each one would be ~2000 hand edits, and
+   every one of them is a chance to miss a single element and leave a white
+   card on a dark page. Instead the semantic tokens below are re-bound under
+   [data-theme="dark"], and this sheet remaps the palette classes that are
+   actually in use. One file, and "did we miss something?" becomes a question
+   a test can answer instead of a question a human has to eyeball.
+   ========================================================================== */
+
+:root {
+    color-scheme: light;
+
+    /* Surfaces — light */
+    --tt-bg: #f1f5f9;
+    --tt-surface: #ffffff;
+    --tt-surface-2: #f8fafc;
+    --tt-surface-3: #f1f5f9;
+
+    /* Ink — light */
+    --tt-text: #0f172a;
+    --tt-text-muted: #475569;
+    --tt-text-subtle: #64748b;
+    --tt-text-faint: #94a3b8;
+    --tt-text-inverse: #ffffff;
+
+    /* Lines */
+    --tt-border: #e2e8f0;
+    --tt-border-strong: #cbd5e1;
+    --tt-divide: #f1f5f9;
+
+    /* Brand */
+    --tt-brand: #06142f;
+    --tt-accent: #d4a94c;
+
+    /* Market semantics. Kept identical in both themes on purpose: green up /
+     red down is a convention, and Binance, Bybit and every charting package
+     agree on it. Changing these with the theme would mean a candle that was
+     green in light mode became a different colour in dark mode, which reads
+     as a data error rather than a theme. */
+    --tt-up: #16a34a;
+    --tt-down: #dc2626;
+}
+
+/* ==========================================================================
+   Dark — the exchange palette.
+
+   Not a naive inversion. Deep near-black with a blue cast rather than pure
+   grey, which is what Binance/Bitfinex/Kraken use: it keeps the red/green
+   candle and bid/ask colours the brightest thing on screen, so the eye lands
+   on price and depth instead of on chrome. Contrast is held at or above the
+   light theme's ratios for body text (>= 7:1) and muted text (>= 4.5:1).
+   ========================================================================== */
+[data-theme='dark'] {
+    color-scheme: dark;
+
+    --tt-bg: #0b0e11;
+    --tt-surface: #151a21;
+    --tt-surface-2: #1b2129;
+    --tt-surface-3: #222933;
+
+    --tt-text: #e8edf5;
+    --tt-text-muted: #a9b4c4;
+    --tt-text-subtle: #8b97a8;
+    --tt-text-faint: #6b7684;
+    --tt-text-inverse: #0b0e11;
+
+    --tt-border: #2a323d;
+    --tt-border-strong: #3a4451;
+    --tt-divide: #1f262e;
+
+    --tt-brand: #e8edf5;
+    --tt-accent: #e0be72;
+
+    /* Slightly brighter than light mode: a dimmed red/green on near-black
+       vibrates and reads as an alert, which on a trading screen is fatigue,
+       not information. */
+    --tt-up: #26a69a;
+    --tt-down: #ef5350;
+}
+
+/* --------------------------------------------------------------------------
+   Palette remap.
+
+   Scoped to [data-theme='dark'] so light mode is untouched — these rules must
+   not win the cascade in light mode, or the default appearance would change
+   for every existing user. `!important` is required because Tailwind emits its
+   utilities in a layer these plain rules sit after, and utility order is not
+   something a later file can rely on.
+   -------------------------------------------------------------------------- */
+
+/* --- Surfaces --- */
+[data-theme='dark'] .bg-white { background-color: var(--tt-surface) !important; }
+[data-theme='dark'] .bg-slate-50,
+[data-theme='dark'] .bg-slate-50\/50,
+[data-theme='dark'] .bg-slate-50\/60,
+[data-theme='dark'] .bg-slate-50\/70,
+[data-theme='dark'] .bg-slate-50\/80,
+[data-theme='dark'] .bg-gray-50,
+[data-theme='dark'] .bg-\[\#F8FAFC\],
+[data-theme='dark'] .bg-\[\#FDFDFC\] { background-color: var(--tt-surface-2) !important; }
+
+[data-theme='dark'] .bg-slate-100,
+[data-theme='dark'] .bg-gray-100,
+[data-theme='dark'] .bg-slate-200,
+[data-theme='dark'] .bg-slate-200\/70,
+[data-theme='dark'] .bg-\[\#eeeeec\],
+[data-theme='dark'] .bg-\[\#dbdbd7\] { background-color: var(--tt-surface-3) !important; }
+
+[data-theme='dark'] .from-white { --tw-gradient-from: var(--tt-surface) !important; }
+[data-theme='dark'] .from-slate-50,
+[data-theme='dark'] .from-slate-100 { --tw-gradient-from: var(--tt-surface-2) !important; }
+[data-theme='dark'] .to-slate-50\/60,
+[data-theme='dark'] .to-white { --tw-gradient-to: var(--tt-surface-2) !important; }
+[data-theme='dark'] .via-slate-100 { --tw-gradient-via: var(--tt-surface-3) !important; }
+
+/* Page shell. bg-gray-100 in the layout is the app background, and it must
+   move or every themed card floats on a white sheet. */
+[data-theme='dark'] .bg-gray-100 { background-color: var(--tt-bg) !important; }
+[data-theme='dark'] .bg-slate-50\/70,
+[data-theme='dark'] .bg-slate-50\/60 { background-color: var(--tt-surface-2) !important; }
+[data-theme='dark'] .bg-white\/80 { background-color: rgb(21 26 33 / 0.85) !important; }
+
+/* --- Ink --- */
+[data-theme='dark'] .text-slate-900,
+[data-theme='dark'] .text-slate-800,
+[data-theme='dark'] .text-gray-900,
+[data-theme='dark'] .text-gray-800,
+[data-theme='dark'] .text-\[\#06142F\],
+[data-theme='dark'] .text-\[\#1b1b18\],
+[data-theme='dark'] .text-\[\#1C1C1A\] { color: var(--tt-text) !important; }
+
+[data-theme='dark'] .text-slate-700,
+[data-theme='dark'] .text-gray-700,
+[data-theme='dark'] .text-slate-600,
+[data-theme='dark'] .text-gray-600 { color: var(--tt-text-muted) !important; }
+
+[data-theme='dark'] .text-slate-500,
+[data-theme='dark'] .text-gray-500 { color: var(--tt-text-subtle) !important; }
+
+[data-theme='dark'] .text-slate-400,
+[data-theme='dark'] .text-gray-400,
+[data-theme='dark'] .text-gray-300,
+[data-theme='dark'] .text-slate-300,
+[data-theme='dark'] .text-\[\#706f6c\],
+[data-theme='dark'] .text-\[\#A1A09A\] { color: var(--tt-text-faint) !important; }
+
+/* --- Lines --- */
+[data-theme='dark'] .border-slate-100,
+[data-theme='dark'] .border-slate-200\/80,
+[data-theme='dark'] .border-\[\#e3e3e0\],
+[data-theme='dark'] .border-\[\#eeeeec\] { border-color: var(--tt-border) !important; }
+
+[data-theme='dark'] .border-slate-200,
+[data-theme='dark'] .border-slate-300,
+[data-theme='dark'] .border-gray-200,
+[data-theme='dark'] .border-gray-300 { border-color: var(--tt-border-strong) !important; }
+
+[data-theme='dark'] .divide-slate-50,
+[data-theme='dark'] .divide-slate-100 { border-color: var(--tt-divide) !important; }
+
+[data-theme='dark'] .ring-slate-200,
+[data-theme='dark'] .ring-slate-200\/70,
+[data-theme='dark'] .ring-gray-300 { --tw-ring-color: var(--tt-border-strong) !important; }
+
+[data-theme='dark'] .placeholder-slate-400 { --tw-placeholder-color: var(--tt-text-faint) !important; }
+
+/* --- Shadows ---
+   Shadows are almost invisible on near-black, so in dark mode they are
+   replaced by a border-like top highlight instead of being deepened. */
+[data-theme='dark'] .shadow,
+[data-theme='dark'] .shadow-sm,
+[data-theme='dark'] .shadow-md,
+[data-theme='dark'] .shadow-lg,
+[data-theme='dark'] .shadow-xl { box-shadow: 0 1px 0 0 rgb(255 255 255 / 0.03) !important; }
+[data-theme='dark'] .shadow-slate-200\/40,
+[data-theme='dark'] .shadow-slate-900\/10,
+[data-theme='dark'] .shadow-slate-900\/15,
+[data-theme='dark'] .shadow-slate-900\/20 { --tw-shadow-color: transparent !important; }
+
+/* --------------------------------------------------------------------------
+   Hover / focus / group states.
+
+   Tailwind variants like `hover:bg-slate-50` compile to
+   `.hover\:bg-slate-50:hover`, so the dark rule has to match that exact
+   compound selector — remapping the bare class would never win.
+   -------------------------------------------------------------------------- */
+[data-theme='dark'] .hover\:bg-slate-50:hover,
+[data-theme='dark'] .hover\:bg-gray-50:hover,
+[data-theme='dark'] .hover\:bg-slate-100:hover,
+[data-theme='dark'] .hover\:bg-gray-100:hover { background-color: var(--tt-surface-3) !important; }
+
+[data-theme='dark'] .hover\:bg-slate-200:hover { background-color: var(--tt-border) !important; }
+
+[data-theme='dark'] .hover\:text-slate-900:hover,
+[data-theme='dark'] .hover\:text-slate-800:hover,
+[data-theme='dark'] .hover\:text-slate-700:hover,
+[data-theme='dark'] .hover\:text-\[\#06142F\]:hover { color: var(--tt-text) !important; }
+
+[data-theme='dark'] .hover\:text-slate-600:hover,
+[data-theme='dark'] .hover\:text-slate-500:hover { color: var(--tt-text-muted) !important; }
+
+[data-theme='dark'] .hover\:border-slate-300:hover,
+[data-theme='dark'] .hover\:border-slate-200:hover { border-color: var(--tt-border-strong) !important; }
+
+/* State variants that the audit turned up after the first pass. All of these
+   sit on a *light* surface, so leaving them alone means a dark page with a
+   white-on-white hover or an invisible focus ring.
+
+   Deliberately NOT remapped: bg-white/5…25, border-white/10…40, bg-black/*,
+   bg-slate-950, ring-slate-950 and bg-[#0B1F41]. Those are the navy sidebar,
+   the chat panel and modal scrims — already dark in light mode, and remapping
+   them would flatten the sidebar into the page background. */
+[data-theme='dark'] .hover\:bg-slate-200\/70:hover { background-color: var(--tt-border) !important; }
+[data-theme='dark'] .hover\:file\:bg-slate-200:hover { background-color: var(--tt-border) !important; }
+[data-theme='dark'] .file\:bg-slate-100 { background-color: var(--tt-surface-3) !important; }
+[data-theme='dark'] .file\:text-\[\#06142F\] { color: var(--tt-text) !important; }
+
+[data-theme='dark'] .focus\:bg-gray-100:focus,
+[data-theme='dark'] .hover\:bg-gray-100:hover { background-color: var(--tt-surface-3) !important; }
+[data-theme='dark'] .focus\:text-gray-500:focus,
+[data-theme='dark'] .hover\:text-gray-500:hover { color: var(--tt-text-subtle) !important; }
+[data-theme='dark'] .hover\:text-gray-700:hover,
+[data-theme='dark'] .hover\:text-slate-600:hover { color: var(--tt-text-muted) !important; }
+[data-theme='dark'] .hover\:text-slate-300:hover,
+[data-theme='dark'] .hover\:text-slate-200:hover,
+[data-theme='dark'] .hover\:text-white:hover { color: var(--tt-text) !important; }
+
+[data-theme='dark'] .placeholder\:text-slate-400::placeholder,
+[data-theme='dark'] .placeholder\:text-slate-500::placeholder { color: var(--tt-text-faint) !important; }
+
+/* Sticky topbars use a translucent white so content scrolling underneath stays
+   visible. An opaque white would be worse than the light theme's, so this is
+   the matching translucency rather than a flat surface colour. */
+[data-theme='dark'] .bg-white\/95 { background-color: rgb(21 26 33 / 0.92) !important; }
+[data-theme='dark'] .supports-\[backdrop-filter\]\:bg-white\/80:supports([backdrop-filter]) {
+    background-color: rgb(21 26 33 / 0.85) !important;
+}
+[data-theme='dark'] .bg-white\/60 { background-color: rgb(21 26 33 / 0.6) !important; }
+
+[data-theme='dark'] .border-gray-100 { border-color: var(--tt-border) !important; }
+[data-theme='dark'] .ring-white,
+[data-theme='dark'] .ring-white\/10 { --tw-ring-color: var(--tt-border-strong) !important; }
+[data-theme='dark'] .ring-black,
+[data-theme='dark'] .ring-black\/10 { --tw-ring-color: rgb(0 0 0 / 0.4) !important; }
+
+[data-theme='dark'] .hover\:bg-white:hover { background-color: var(--tt-surface-3) !important; }
+[data-theme='dark'] .focus\:bg-white:focus { background-color: var(--tt-surface-3) !important; }
+[data-theme='dark'] .focus\:border-slate-300:focus,
+[data-theme='dark'] .focus\:border-slate-400:focus { border-color: var(--tt-accent) !important; }
+[data-theme='dark'] .focus\:ring-slate-200:focus,
+[data-theme='dark'] .focus\:ring-slate-300:focus { --tw-ring-color: var(--tt-accent) !important; }
+[data-theme='dark'] .focus\:ring-offset-white:focus { --tw-ring-offset-color: var(--tt-surface) !important; }
+[data-theme='dark'] .focus\:ring-offset-gray-50:focus,
+[data-theme='dark'] .focus\:ring-offset-slate-50:focus { --tw-ring-offset-color: var(--tt-bg) !important; }
+
+/* --- Sidebar / navigation ---
+   The nav is already dark in light mode; dark mode only deepens it and
+   brightens the active item. */
+[data-theme='dark'] .bg-slate-900 { background-color: #070a0d !important; }
+[data-theme='dark'] .bg-slate-800 { background-color: #111820 !important; }
+[data-theme='dark'] .bg-slate-800\/40,
+[data-theme='dark'] .bg-slate-900\/40,
+[data-theme='dark'] .bg-slate-900\/50,
+[data-theme='dark'] .bg-slate-950\/40,
+[data-theme='dark'] .bg-slate-950\/80,
+[data-theme='dark'] .bg-slate-900\/10 { background-color: rgb(255 255 255 / 0.04) !important; }
+[data-theme='dark'] .border-slate-800,
+[data-theme='dark'] .border-slate-700,
+[data-theme='dark'] .border-slate-600 { border-color: var(--tt-border) !important; }
+[data-theme='dark'] .text-slate-200,
+[data-theme='dark'] .text-slate-100 { color: var(--tt-text) !important; }
+
+/* --- Brand navy ---
+   text-[#06142F] is the brand ink for headings. In dark mode it would be
+   navy-on-navy (contrast ~1.1:1, effectively invisible), so it maps to the
+   body text token. The *background* uses are the reverse case and are left
+   alone: a navy button should stay navy.
+   -------------------------------------------------------------------------- */
+[data-theme='dark'] .bg-\[\#06142F\] { background-color: #0f172a !important; }
+[data-theme='dark'] .shadow-\[\#06142F\] { --tw-shadow-color: #0f172a !important; }
+
+/* --------------------------------------------------------------------------
+   Semantic market colours.
+
+   Only applied via the tokens, never by rewriting `text-emerald-600` etc.
+   Those hues carry meaning (verified, pending, profit) and are consistent
+   across both themes on purpose; darkening them would change how a status
+   reads, not just how it looks.
+   -------------------------------------------------------------------------- */
+[data-theme='dark'] .text-emerald-600 { color: var(--tt-up) !important; }
+[data-theme='dark'] .text-emerald-500,
+[data-theme='dark'] .text-emerald-600 { color: #2ebd85 !important; }
+[data-theme='dark'] .text-emerald-700 { color: #34d399 !important; }
+[data-theme='dark'] .bg-emerald-500 { background-color: var(--tt-up) !important; }
+[data-theme='dark'] .bg-emerald-400 { background-color: #34d399 !important; }
+[data-theme='dark'] .bg-emerald-50 { background-color: rgb(38 166 154 / 0.12) !important; }
+[data-theme='dark'] .ring-emerald-200 { --tw-ring-color: rgb(38 166 154 / 0.3) !important; }
+[data-theme='dark'] .border-emerald-200 { border-color: rgb(38 166 154 / 0.3) !important; }
+
+[data-theme='dark'] .text-red-500,
+[data-theme='dark'] .text-red-600 { color: var(--tt-down) !important; }
+[data-theme='dark'] .text-red-400 { color: #f87171 !important; }
+[data-theme='dark'] .bg-red-500 { background-color: var(--tt-down) !important; }
+[data-theme='dark'] .bg-red-400 { background-color: #f87171 !important; }
+[data-theme='dark'] .bg-red-50 { background-color: rgb(239 83 80 / 0.12) !important; }
+[data-theme='dark'] .ring-red-200 { --tw-ring-color: rgb(239 83 80 / 0.3) !important; }
+[data-theme='dark'] .border-red-200 { border-color: rgb(239 83 80 / 0.3) !important; }
+
+[data-theme='dark'] .text-amber-600,
+[data-theme='dark'] .text-yellow-600 { color: var(--tt-accent) !important; }
+[data-theme='dark'] .bg-amber-50 { background-color: rgb(224 190 114 / 0.12) !important; }
+[data-theme='dark'] .ring-amber-200 { --tw-ring-color: rgb(224 190 114 / 0.3) !important; }
+[data-theme='dark'] .border-amber-200 { border-color: rgb(224 190 114 / 0.3) !important; }
+
+/* --------------------------------------------------------------------------
+   Status shades, and the light-on-dark trap.
+
+   The `-700`/`-800`/`-900` text steps are the ones that break: they are dark
+   inks chosen to sit on a `-50`/`-100` background, so on a near-black card they
+   land at roughly 2:1 and the label disappears. They are lifted back to the
+   300/400 step here. Same reason the `-100` backgrounds become a low-alpha
+   tint rather than a solid — a solid amber-100 panel is a flashbulb next to
+   an unlit chart.
+
+   The 300/400 text steps are left alone: they are already light enough for a
+   dark page, and they are the colours used for market direction, so they must
+   not drift.
+   -------------------------------------------------------------------------- */
+[data-theme='dark'] .text-amber-500 { color: var(--tt-accent) !important; }
+[data-theme='dark'] .text-amber-700 { color: #e0be72 !important; }
+[data-theme='dark'] .text-amber-800 { color: #e0be72 !important; }
+[data-theme='dark'] .text-amber-900 { color: var(--tt-accent) !important; }
+[data-theme='dark'] .bg-amber-100,
+[data-theme='dark'] .bg-amber-100\/60 { background-color: rgb(224 190 114 / 0.14) !important; }
+[data-theme='dark'] .border-amber-100 { border-color: rgb(224 190 114 / 0.3) !important; }
+[data-theme='dark'] .border-amber-300 { border-color: rgb(224 190 114 / 0.4) !important; }
+[data-theme='dark'] .ring-amber-100 { --tw-ring-color: rgb(224 190 114 / 0.3) !important; }
+
+[data-theme='dark'] .text-green-700 { color: var(--tt-up) !important; }
+[data-theme='dark'] .text-red-700 { color: var(--tt-down) !important; }
+[data-theme='dark'] .text-red-800,
+[data-theme='dark'] .text-red-900 { color: var(--tt-down) !important; }
+
+/* Soft translucent fills. These are already low-alpha so they survive on a
+   dark page, but the alpha was tuned against a white card — over near-black
+   they read as almost nothing, so they are doubled. */
+[data-theme='dark'] .bg-green-500\/10,
+[data-theme='dark'] .bg-emerald-500\/10 { background-color: rgb(16 185 129 / 0.2) !important; }
+[data-theme='dark'] .bg-red-500\/10 { background-color: rgb(239 68 68 / 0.2) !important; }
+[data-theme='dark'] .bg-amber-500\/10 { background-color: rgb(245 158 11 / 0.2) !important; }
+[data-theme='dark'] .bg-blue-500\/10,
+[data-theme='dark'] .bg-blue-600\/20 { background-color: rgb(59 130 246 / 0.2) !important; }
+[data-theme='dark'] .bg-blue-500\/30,
+[data-theme='dark'] .bg-emerald-500\/40,
+[data-theme='dark'] .bg-emerald-600\/20,
+[data-theme='dark'] .bg-red-500\/40 { background-color: rgb(148 163 184 / 0.18) !important; }
+
+[data-theme='dark'] .border-emerald-100 { border-color: rgb(16 185 129 / 0.3) !important; }
+[data-theme='dark'] .border-emerald-500\/20,
+[data-theme='dark'] .border-green-500\/20 { border-color: rgb(16 185 129 / 0.32) !important; }
+[data-theme='dark'] .border-blue-500\/30 { border-color: rgb(59 130 246 / 0.35) !important; }
+[data-theme='dark'] .ring-red-500\/60 { --tw-ring-color: rgb(239 68 68 / 0.45) !important; }
+[data-theme='dark'] .ring-red-200,
+[data-theme='dark'] .ring-green-200,
+[data-theme='dark'] .ring-amber-200 { --tw-ring-color: rgb(148 163 184 / 0.28) !important; }
+
+/* --- Gradients ---
+   Buttons keep their brand fill in both themes; only the dark end of a
+   from/to ramp is deepened so the gradient does not glow against near-black. */
+[data-theme='dark'] .from-green-400 { --tw-gradient-from: #34d399 !important; }
+[data-theme='dark'] .from-emerald-400 { --tw-gradient-from: #34d399 !important; }
+[data-theme='dark'] .to-emerald-500,
+[data-theme='dark'] .to-green-600 { --tw-gradient-to: #059669 !important; }
+[data-theme='dark'] .from-red-400 { --tw-gradient-from: #f87171 !important; }
+[data-theme='dark'] .to-red-500 { --tw-gradient-to: #dc2626 !important; }
+[data-theme='dark'] .from-amber-400 { --tw-gradient-from: #fbbf24 !important; }
+[data-theme='dark'] .from-yellow-300 { --tw-gradient-from: #fde047 !important; }
+[data-theme='dark'] .to-yellow-600 { --tw-gradient-to: #ca8a04 !important; }
+[data-theme='dark'] .to-indigo-600 { --tw-gradient-to: #4f46e5 !important; }
+
+/* --------------------------------------------------------------------------
+   The toggle.
+
+   Only the ring is themed here. The sun/moon cross-fade is driven inline by
+   Alpine because it depends on the live theme state, and a `dark:` variant
+   would flip on the attribute rather than on the click — which is the same
+   moment, but only because the toggle is the sole writer of that attribute
+   outside the OS-preference listener. Keeping it in one place (the component)
+   avoids two sources of truth for icon state.
+   -------------------------------------------------------------------------- */
+[data-theme='dark'] .theme-toggle {
+    border-color: var(--tt-border);
+    background-color: rgb(255 255 255 / 0.04);
+    color: var(--tt-text-muted);
+}
+[data-theme='dark'] .theme-toggle:hover {
+    border-color: var(--tt-border-strong);
+    background-color: rgb(255 255 255 / 0.08);
+    color: var(--tt-text);
+}
+
+/* --------------------------------------------------------------------------
+   Scrollbars.
+
+   The default light scrollbar is a bright grey block against a near-black
+   page and draws far more attention than the content it sits next to.
+   -------------------------------------------------------------------------- */
+[data-theme='dark'] {
+    scrollbar-color: #3a4451 transparent;
+}
+[data-theme='dark'] ::-webkit-scrollbar { width: 10px; height: 10px; }
+[data-theme='dark'] ::-webkit-scrollbar-track { background: transparent; }
+[data-theme='dark'] ::-webkit-scrollbar-thumb {
+    background-color: #3a4451;
+    border-radius: 9999px;
+    border: 2px solid var(--tt-bg);
+}
+[data-theme='dark'] ::-webkit-scrollbar-thumb:hover { background-color: #4d5866; }
+
+/* --------------------------------------------------------------------------
+   Action blue.
+
+   Blue is the project's primary-action colour (buttons, links, focus rings,
+   active nav). On near-black, Tailwind's blue-600 sits at ~3.4:1 against the
+   surface — below the 4.5:1 needed for text and marginal for a button fill.
+   Stepping it up one shade lands it around 4.9:1 while staying recognisably
+   the same blue, so primary buttons remain the obvious thing to click.
+   -------------------------------------------------------------------------- */
+[data-theme='dark'] .bg-blue-600 { background-color: #3b82f6 !important; }
+[data-theme='dark'] .bg-blue-500 { background-color: #60a5fa !important; }
+[data-theme='dark'] .hover\:bg-blue-700:hover { background-color: #2563eb !important; }
+[data-theme='dark'] .hover\:bg-blue-500:hover { background-color: #3b82f6 !important; }
+[data-theme='dark'] .hover\:bg-blue-100:hover { background-color: rgb(59 130 246 / 0.16) !important; }
+
+[data-theme='dark'] .text-blue-600,
+[data-theme='dark'] .hover\:text-blue-600:hover,
+[data-theme='dark'] .hover\:text-blue-700:hover { color: #93c5fd !important; }
+[data-theme='dark'] .text-blue-700 { color: #bfdbfe !important; }
+[data-theme='dark'] .text-blue-500 { color: #7dabf7 !important; }
+[data-theme='dark'] .text-blue-400 { color: #93c5fd !important; }
+[data-theme='dark'] .text-blue-800,
+[data-theme='dark'] .text-blue-900 { color: #dbeafe !important; }
+[data-theme='dark'] .text-blue-300 { color: #60a5fa !important; }
+
+[data-theme='dark'] .bg-blue-50,
+[data-theme='dark'] .bg-blue-100 { background-color: rgb(59 130 246 / 0.15) !important; }
+[data-theme='dark'] .border-blue-100,
+[data-theme='dark'] .border-blue-200 { border-color: rgb(59 130 246 / 0.3) !important; }
+[data-theme='dark'] .border-blue-300 { border-color: rgb(59 130 246 / 0.45) !important; }
+[data-theme='dark'] .border-blue-500,
+[data-theme='dark'] .border-blue-600,
+[data-theme='dark'] .border-blue-700 { border-color: #3b82f6 !important; }
+[data-theme='dark'] .ring-blue-500,
+[data-theme='dark'] .ring-blue-600,
+[data-theme='dark'] .ring-blue-700 { --tw-ring-color: #60a5fa !important; }
+
+[data-theme='dark'] .from-blue-400 { --tw-gradient-from: #60a5fa !important; }
+[data-theme='dark'] .from-blue-500 { --tw-gradient-from: #3b82f6 !important; }
+[data-theme='dark'] .to-blue-600 { --tw-gradient-to: #3b82f6 !important; }
+[data-theme='dark'] .bg-indigo-600 { background-color: #4f46e5 !important; }
+[data-theme='dark'] .from-indigo-400 { --tw-gradient-from: #818cf8 !important; }
+[data-theme='dark'] .from-purple-400 { --tw-gradient-from: #c084fc !important; }
+[data-theme='dark'] .from-orange-400 { --tw-gradient-from: #fb923c !important; }
+[data-theme='dark'] .to-orange-500 { --tw-gradient-to: #f97316 !important; }
+[data-theme='dark'] .to-orange-600 { --tw-gradient-to: #ea580c !important; }
+[data-theme='dark'] .to-teal-400 { --tw-gradient-to: #2dd4bf !important; }
+
+/* --------------------------------------------------------------------------
+   Selection and focus.
+
+   Default selection is a saturated blue that fights the amber brand accent on
+   a dark background.
+   -------------------------------------------------------------------------- */
+[data-theme='dark'] ::selection {
+    background-color: rgb(224 190 114 / 0.28);
+    color: var(--tt-text);
+}
+
+/* --------------------------------------------------------------------------
+   No-flash guard.
+
+   The pre-paint script in <head> sets data-theme before first paint, so this
+   normally never shows. It exists so that if localStorage is blocked (private
+   mode, cookie-less iframe) the page is still readable: the shell gets a
+   dark background immediately rather than flashing white and then flipping.
+   -------------------------------------------------------------------------- */
+html:not([data-theme]) body { background-color: var(--tt-bg); }

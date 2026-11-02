@@ -1,0 +1,184 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Theme tokens + the light/dark palette remap are NOT imported here.
+
+   PostCSS resolves @import before the @tailwind directives are expanded, so
+   the sheet would land above the utility layer and its `!important` remaps
+   would be emitted in a lower cascade position — losing to exactly the
+   utilities it exists to override. resources/js/app.js imports theme.css
+   *after* app.css instead, which Vite preserves, putting the remap last
+   where it can win. See resources/css/theme.css for the full rationale. */
+
+/* Hide x-cloak'd elements (chat panel, image lightbox, modals, badges)
+   until Alpine.js initializes. Without this rule they flash open for a
+   moment on every full-page load / navigation. */
+[x-cloak] {
+    display: none !important;
+}
+
+/* Shared chat-notification animations — used on both the admin layout
+   (sidebar badge, topbar bell) and the user layout (floating chat button),
+   so they live here once instead of duplicated inline <style> blocks. */
+@keyframes bell-ring {
+    0%, 100% { transform: rotate(0deg); }
+    10%, 30% { transform: rotate(-14deg); }
+    20%, 40% { transform: rotate(12deg); }
+    50% { transform: rotate(-8deg); }
+    60% { transform: rotate(6deg); }
+    70%, 80% { transform: rotate(-2deg); }
+}
+.bell-ring-anim {
+    animation: bell-ring 0.6s ease-in-out;
+    transform-origin: top center;
+}
+
+@keyframes toast-countdown {
+    from { width: 100%; }
+    to { width: 0%; }
+}
+.ft-toast-countdown {
+    animation: toast-countdown 6s linear forwards;
+}
+
+/* Continuous "breathing" glow behind an icon while there's something
+   unread — separate from .bell-ring-anim, which is a one-shot wiggle that
+   only plays the instant a message arrives. This one keeps going for as
+   long as there's anything unread. */
+@keyframes notif-glow-pulse {
+    0%, 100% { opacity: 0.45; transform: scale(0.9); }
+    50% { opacity: 0.9; transform: scale(1.25); }
+}
+.notif-glow-pulse {
+    animation: notif-glow-pulse 1.8s ease-in-out infinite;
+}
+
+/* "Lit up" red alert badge — a genuine glowing light (box-shadow halo
+   growing/shrinking around the badge itself), not just a blurred shape
+   behind it. Used everywhere an unread count shows: sidebar, bell, and
+   the user-side floating chat button. */
+@keyframes notif-badge-glow {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+    50% { box-shadow: 0 0 10px 4px rgba(239, 68, 68, 0.7); }
+}
+.notif-badge-glow {
+    animation: notif-badge-glow 1.6s ease-in-out infinite;
+}
+
+/* Scam-warning icon: a continuous gentle scale pulse (paired with
+   .notif-glow-pulse behind it for the halo) so "Waspada Penipuan" reads as
+   an active alert instead of static text easy to skim past. */
+@keyframes warning-icon-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.18); }
+}
+.warning-icon-pulse {
+    animation: warning-icon-pulse 1.6s ease-in-out infinite;
+}
+
+/* Withdrawal result popup: card pops in, icon bounces, then the success
+   checkmark draws itself / the error cross shakes. */
+@keyframes modal-pop-in {
+    0% { opacity: 0; transform: scale(0.85) translateY(10px); }
+    100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+.modal-pop-in {
+    animation: modal-pop-in 0.25s ease-out both;
+}
+
+@keyframes icon-pop {
+    0% { transform: scale(0); }
+    60% { transform: scale(1.18); }
+    100% { transform: scale(1); }
+}
+.icon-pop {
+    animation: icon-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes check-draw {
+    from { stroke-dashoffset: 48; }
+    to { stroke-dashoffset: 0; }
+}
+.check-draw {
+    stroke-dasharray: 48;
+    stroke-dashoffset: 48;
+    animation: check-draw 0.45s ease-out 0.25s forwards;
+}
+
+@keyframes cross-draw {
+    from { stroke-dashoffset: 40; }
+    to { stroke-dashoffset: 0; }
+}
+.cross-draw {
+    stroke-dasharray: 40;
+    stroke-dashoffset: 40;
+    animation: cross-draw 0.35s ease-out 0.3s forwards;
+}
+
+@keyframes shake-x {
+    0%, 100% { transform: translateX(0); }
+    15%, 55%, 90% { transform: translateX(-6px); }
+    35%, 70% { transform: translateX(6px); }
+}
+.shake-x {
+    animation: shake-x 0.55s ease-in-out 0.35s both;
+}
+
+.scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+    display: none;
+}
+
+@media (min-width: 1024px) {
+    /* html.sidebar-collapsed is set by a blocking script in the admin
+       layout's <head>, before Alpine loads, so the sidebar already renders
+       collapsed on first paint instead of flashing from expanded ->
+       collapsed once Alpine hydrates. .sidebar-root.sidebar-minimized is the
+       Alpine-driven class (also used by the non-admin sidebar layout) kept
+       in sync afterwards. Both selectors apply identical rules so there is
+       no visual difference between the two states. */
+    .sidebar-root.sidebar-minimized,
+    html.sidebar-collapsed .sidebar-root {
+        width: 5rem;
+    }
+    .sidebar-root.sidebar-minimized .logo-word,
+    .sidebar-root.sidebar-minimized .logo-tag,
+    .sidebar-root.sidebar-minimized .nav-label,
+    .sidebar-root.sidebar-minimized .nav-section-title,
+    .sidebar-root.sidebar-minimized .profile-name,
+    .sidebar-root.sidebar-minimized .profile-role,
+    html.sidebar-collapsed .sidebar-root .logo-word,
+    html.sidebar-collapsed .sidebar-root .logo-tag,
+    html.sidebar-collapsed .sidebar-root .nav-label,
+    html.sidebar-collapsed .sidebar-root .nav-section-title,
+    html.sidebar-collapsed .sidebar-root .profile-name,
+    html.sidebar-collapsed .sidebar-root .profile-role {
+        display: none;
+    }
+    .sidebar-root.sidebar-minimized .sidebar-header,
+    html.sidebar-collapsed .sidebar-root .sidebar-header {
+        justify-content: center;
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+    }
+    .sidebar-root.sidebar-minimized .nav-item-link,
+    html.sidebar-collapsed .sidebar-root .nav-item-link {
+        justify-content: center;
+        gap: 0;
+    }
+    .sidebar-root.sidebar-minimized .profile-card,
+    html.sidebar-collapsed .sidebar-root .profile-card {
+        justify-content: center;
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+    }
+    .sidebar-root.sidebar-minimized .logout-btn,
+    html.sidebar-collapsed .sidebar-root .logout-btn {
+        justify-content: center;
+        gap: 0;
+    }
+}
