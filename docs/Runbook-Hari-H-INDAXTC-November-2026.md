@@ -1,7 +1,9 @@
 # Runbook Hari H — Pemasangan Perbaikan INDAXTC.COM
 
 Pelaksana: Ramdan Suwandi, Sultan Hasibuan
-Paket: `docs/deploy-2026-11/` (33 file, dicek sama dengan repo pada 12 Nov 2026, 394 test lulus)
+Paket: `docs/deploy-2026-11-v2/` (36 file + `.user.ini`; 11 perbaikan + ISU-12 + ISU-01; 399 test lulus;
+gladi lokal 12 Nov 2026 lulus 6 skenario). Paket v1 `docs/deploy-2026-11/` **tidak dipakai lagi**.
+Paket dibuat ulang dengan: `python -I docs/deploy-2026-11-v2/build-paket.py isu-01-12-hardening`
 
 Isi tanggal dan jam sebelum mulai: ____________________ WIB
 
@@ -17,7 +19,7 @@ Isi tanggal dan jam sebelum mulai: ____________________ WIB
   - `1-cek-server.sh`
   - `2-cek-jejak-php2shell.sh`
   - `3-deploy.sh`
-  - `3-paket-perbaikan-2026-11-02.zip`
+  - `3-paket-perbaikan-2026-11-12.zip`
 - [ ] Satu orang menjalankan perintah, satu orang mencatat dan memantau website di browser/HP
 
 ---
@@ -39,10 +41,11 @@ cat hasil-cek.txt
 
 ---
 
-## 2. Cek jejak PHP2Shell — WAJIB dibaca sebelum deploy (±10 menit)
+## 2. Cek jejak PHP2Shell (±10 menit)
 
-`3-deploy.sh` memang menjalankan cek ini, tetapi **tidak berhenti** walaupun ada temuan.
-Karena itu jalankan terpisah dan baca hasilnya dulu.
+`3-deploy.sh` v2 menjalankan cek ini dan **berhenti otomatis** bila ada file PHP di folder
+upload/publik, kode mencurigakan, atau `auto_prepend`. Admin dan cron tetap harus dibaca manusia,
+jadi tetap jalankan terpisah dan baca hasilnya dulu.
 
 ```bash
 bash 2-cek-jejak-php2shell.sh > hasil-jejak.txt 2>&1
@@ -64,7 +67,7 @@ Periksa tiap bagian:
 
 - [ ] Hasil **bersih** → lanjut ke langkah 3
 - [ ] Ada **tanda bahaya** → jangan hapus apa pun dulu. Simpan `hasil-jejak.txt`,
-      lanjut deploy (perbaikan tetap menutup celah), lalu kerjakan langkah 7 (ISU-02) di sesi yang sama
+      developer putuskan; bila aman lanjut dengan `JEJAK_OK=1 bash 3-deploy.sh`, lalu kerjakan langkah 7 (ISU-02) di sesi yang sama
 
 ---
 
@@ -78,7 +81,8 @@ Kalau muncul pesan `mysqldump tidak ada`:
 1. Backup database lewat hPanel > Database > phpMyAdmin > Export
 2. Jalankan: `SKIP_DB_BACKUP=1 bash 3-deploy.sh`
 
-- [ ] Muncul `SELESAI: N dari N pemeriksaan OK` (semua OK)
+- [ ] Muncul `SELESAI: 8 dari 8 pemeriksaan OK`
+  (cek `/up` bisa menunggu sampai ±2,5 menit sampai cron menulis heartbeat; kalau tetap GAGAL → cron belum ada, lihat langkah 5)
 - [ ] Catat lokasi backup: `~/backup-indaxtc-__________________`
 - [ ] Catat perintah rollback: `bash ~/backup-indaxtc-<waktu>/rollback.sh`
 
@@ -86,19 +90,14 @@ Kalau muncul pesan `mysqldump tidak ada`:
 
 ---
 
-## 4. ISU-01 — Tutup celah PHP2Shell yang tersisa (±15 menit)
+## 4. ISU-01 — Tutup celah PHP2Shell yang tersisa (±10 menit)
 
-hPanel > Tingkat Lanjut > **Konfigurasi PHP** > tab Opsi PHP:
+`3-deploy.sh` sudah menambahkan `session.upload_progress.enabled = 0` ke `.user.ini` di `public`
+dan `public_html` (pengaturan lain di file itu tetap). Yang masih manual, hPanel > Tingkat Lanjut >
+**Konfigurasi PHP** > tab Opsi PHP:
 
 - [ ] `expose_php` → **Off** (hanya bisa lewat hPanel, tidak bisa lewat `.user.ini`)
-- [ ] `session.upload_progress.enabled` → **Off**
-
-Kalau `session.upload_progress.enabled` tidak ada di daftar hPanel, tambahkan di file
-`.user.ini` pada folder web publik (folder `public` / `public_html`):
-
-```ini
-session.upload_progress.enabled = 0
-```
+- [ ] `session.upload_progress.enabled` → **Off** juga di hPanel bila opsinya ada (lapisan kedua)
 
 (Perubahan `.user.ini` bisa butuh sampai 5 menit untuk aktif.)
 
@@ -138,10 +137,17 @@ Tanpa cron ini, fast trade tidak diselesaikan otomatis.
 | 8 | Halaman pasar | harga tampil dan bergerak | [ ] |
 | 9 | Favicon di tab browser | ikon baru | [ ] |
 | 10 | `curl -sI https://indaxtc.com` | ada `X-Frame-Options` | [ ] |
+| 11 | Buka `https://indaxtc.com/up` | halaman hijau "Application up" | [ ] |
 
 Ada yang gagal dan berdampak ke transaksi? → `bash ~/backup-indaxtc-<waktu>/rollback.sh`
 
 ---
+
+## 6b. ISU-12 — Pasang pemantau (±15 menit)
+
+- [ ] Daftar UptimeRobot (gratis), monitor HTTP(s) `https://indaxtc.com/up`, interval 5 menit
+- [ ] Kontak notifikasi: email/WhatsApp klien + tim
+- [ ] `/up` merah (500) berarti database mati **atau cron berhenti >3 menit** (fast trade tidak tersettle)
 
 ## 7. ISU-02 — Bersihkan jejak (hanya kalau langkah 2 ada temuan, 4–8 jam)
 
@@ -158,7 +164,7 @@ Ada yang gagal dan berdampak ke transaksi? → `bash ~/backup-indaxtc-<waktu>/ro
 
 - [ ] Hapus file unggahan dari folder aplikasi:
   ```bash
-  rm 3-paket-perbaikan-2026-11-02.zip 1-cek-server.sh 2-cek-jejak-php2shell.sh 3-deploy.sh hasil-cek.txt hasil-jejak.txt
+  rm 3-paket-perbaikan-2026-11-12.zip 1-cek-server.sh 2-cek-jejak-php2shell.sh 3-deploy.sh hasil-cek.txt hasil-jejak.txt
   ```
 - [ ] Ukur kecepatan (hPanel > Performa) dan Lighthouse mobile beranda, catat skornya
 - [ ] **H + 1 jam:** kirim hasil ke klien (hasil cek jejak, `SELESAI: N dari N OK`, ISU-01, skor kecepatan)
@@ -168,7 +174,7 @@ Ada yang gagal dan berdampak ke transaksi? → `bash ~/backup-indaxtc-<waktu>/ro
 - [ ] Cek website dan log error setiap hari
 - [ ] Setelah 7 hari tanpa masalah: download `~/backup-indaxtc-<waktu>/`, lalu hapus dari server
       (backup berisi `.env` dan seluruh database)
-- [ ] Jadwalkan isu sisa: pemantauan 24 jam, pembaruan Laravel/PHP 8.4, subdomain bengkel.indaxtc.com
+- [ ] Jadwalkan isu sisa: ISU-15 (branch `isu-15-update-laravel`, perlu `composer install` di server), ISU-16 subdomain bengkel.indaxtc.com
 
 ---
 
