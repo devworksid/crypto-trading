@@ -36,7 +36,7 @@ class SecurityHardeningTest extends TestCase
         // Only fillable/validated fields should ever reach the database row —
         // a malicious extra field like `status=approved` must be ignored.
         Storage::fake('public');
-        $user = User::factory()->create(['role' => 'user']);
+        $user = User::factory()->create(['role' => 'user', 'kyc_status' => 'verified']);
         $method = PaymentMethod::create([
             'type' => 'crypto',
             'label' => 'USDT deposit',
@@ -52,7 +52,7 @@ class SecurityHardeningTest extends TestCase
             'amount' => '100',
             'status' => 'approved',
             'reviewed_by' => 999,
-            'proof_image' => UploadedFile::fake()->create('proof.jpg', 10, 'image/jpeg'),
+            'proof_image' => UploadedFile::fake()->createWithContent('proof.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')),
         ]);
 
         $this->assertDatabaseHas('deposits', [

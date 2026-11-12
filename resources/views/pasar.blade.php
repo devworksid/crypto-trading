@@ -42,7 +42,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     @php 
         $favicon = site_setting('favicon', site_setting('app_logo'));
-        $faviconUrl = $favicon ? asset('storage/' . $favicon) . '?v=' . (@filemtime(public_path('storage/' . $favicon)) ?: '1') : null;
+        $faviconUrl = $favicon ? site_asset($favicon) . '?v=' . (@filemtime(storage_path('app/public/' . $favicon)) ?: '1') : null;
     @endphp
     @if ($faviconUrl)
         <link rel="icon" href="{{ $faviconUrl }}">

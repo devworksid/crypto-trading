@@ -33,7 +33,7 @@ class FastTrade extends Model
             'amount' => 'decimal:8',
             'entry_price' => 'decimal:8',
             'exit_price' => 'decimal:8',
-            'payout_multiplier' => 'decimal:2',
+            'payout_multiplier' => 'decimal:3',
             'payout_amount' => 'decimal:8',
             'expires_at' => 'datetime',
             'settled_at' => 'datetime',

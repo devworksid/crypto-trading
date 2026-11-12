@@ -8,9 +8,9 @@ use App\Models\Wallet;
 use App\Models\Withdrawal;
 use App\Notifications\AdminEventNotification;
 use App\Notifications\WithdrawalStatusUpdated;
+use App\Support\WithdrawalPinGuard;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -55,7 +55,7 @@ class WithdrawalService
             ]);
         }
 
-        if (! Hash::check($data['withdrawal_password'], $user->withdrawal_password)) {
+        if (! WithdrawalPinGuard::check($user, $data['withdrawal_password'])) {
             throw ValidationException::withMessages([
                 'withdrawal_password' => 'Password penarikan salah.',
             ]);
@@ -97,35 +97,36 @@ class WithdrawalService
 
     public function approve(Withdrawal $withdrawal, User $admin): void
     {
-        if ($withdrawal->status !== 'pending') {
-            throw ValidationException::withMessages(['status' => 'Penarikan ini sudah diproses sebelumnya.']);
-        }
+        // Lock the row and re-check its status inside the transaction so a
+        // double click (or two admins at once) cannot both pass the check.
+        DB::transaction(function () use ($withdrawal, $admin) {
+            $locked = $this->lockPending($withdrawal);
 
-        $withdrawal->update([
-            'status' => 'approved',
-            'reviewed_by' => $admin->id,
-            'reviewed_at' => now(),
-        ]);
+            $locked->update([
+                'status' => 'approved',
+                'reviewed_by' => $admin->id,
+                'reviewed_at' => now(),
+            ]);
+        });
 
+        $withdrawal->refresh();
         $withdrawal->user->notify(new WithdrawalStatusUpdated($withdrawal, 'approved'));
     }
 
     public function reject(Withdrawal $withdrawal, User $admin, string $reason): void
     {
-        if ($withdrawal->status !== 'pending') {
-            throw ValidationException::withMessages(['status' => 'Penarikan ini sudah diproses sebelumnya.']);
-        }
-
         DB::transaction(function () use ($withdrawal, $admin, $reason) {
-            $wallet = Wallet::where('user_id', $withdrawal->user_id)->where('asset', $withdrawal->asset)->lockForUpdate()->first();
+            $locked = $this->lockPending($withdrawal);
+
+            $wallet = Wallet::where('user_id', $locked->user_id)->where('asset', $locked->asset)->lockForUpdate()->first();
 
             if ($wallet) {
-                $wallet->update(['balance' => bcadd($wallet->balance, $withdrawal->amount, 8)]);
+                $wallet->update(['balance' => bcadd($wallet->balance, $locked->amount, 8)]);
             } else {
-                Wallet::create(['user_id' => $withdrawal->user_id, 'asset' => $withdrawal->asset, 'balance' => $withdrawal->amount]);
+                Wallet::create(['user_id' => $locked->user_id, 'asset' => $locked->asset, 'balance' => $locked->amount]);
             }
 
-            $withdrawal->update([
+            $locked->update([
                 'status' => 'rejected',
                 'reviewed_by' => $admin->id,
                 'reviewed_at' => now(),
@@ -133,7 +134,19 @@ class WithdrawalService
             ]);
         });
 
+        $withdrawal->refresh();
         $withdrawal->user->notify(new WithdrawalStatusUpdated($withdrawal, 'rejected'));
+    }
+
+    private function lockPending(Withdrawal $withdrawal): Withdrawal
+    {
+        $locked = Withdrawal::query()->lockForUpdate()->findOrFail($withdrawal->id);
+
+        if ($locked->status !== 'pending') {
+            throw ValidationException::withMessages(['status' => 'Penarikan ini sudah diproses sebelumnya.']);
+        }
+
+        return $locked;
     }
 
     public function complete(

@@ -13,7 +13,7 @@
 
         @php $favicon = site_setting('favicon', site_setting('app_logo')); @endphp
         @if ($favicon)
-            <link rel="icon" href="{{ asset('storage/' . $favicon) }}?v={{ @filemtime(public_path('storage/' . $favicon)) ?: '1' }}">
+            <link rel="icon" href="{{ site_asset($favicon) }}?v={{ @filemtime(storage_path('app/public/' . $favicon)) ?: '1' }}">
         @endif
 
         <title>{{ site_setting('app_name', config('app.name', 'Nexora')) }}</title>

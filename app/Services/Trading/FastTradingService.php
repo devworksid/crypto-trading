@@ -57,7 +57,7 @@ class FastTradingService
             throw ValidationException::withMessages(['pair' => 'Harga pasar sedang tidak tersedia.']);
         }
 
-        $entryPrice = (string) $quoteData['price'];
+        $entryPrice = decimal_string($quoteData['price']);
         
         // Get payout multiplier based on selected duration
         $payoutMultipliers = config('fast_trading.payout_multipliers');
@@ -149,7 +149,7 @@ public function settle(int $fastTradeId): bool
 
                 $exitPrice = (string) $trade->entry_price;
             } else {
-                $exitPrice = (string) $quoteData['price'];
+                $exitPrice = decimal_string($quoteData['price']);
             }
 
             $comparison = bccomp($exitPrice, (string) $trade->entry_price, 8);

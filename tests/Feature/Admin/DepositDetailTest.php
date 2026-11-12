@@ -101,7 +101,7 @@ class DepositDetailTest extends TestCase
 
         $response->assertOk();
         $response->assertDontSee('No payment proof available.');
-        $response->assertSee('storage/deposits/proofs/sample.jpg', false);
+        $response->assertSee('secure-files/deposits/proofs/sample.jpg', false);
     }
 
     public function test_deposit_without_proof_image_shows_fallback_message(): void

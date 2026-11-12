@@ -80,6 +80,22 @@ if (! function_exists('logo_size')) {
     }
 }
 
+if (! function_exists('decimal_string')) {
+    /**
+     * Plain decimal string for bcmath. A cast like (string) 0.00000471 gives
+     * "4.71E-6", which bcmath rejects with a ValueError, so very cheap coins
+     * (SHIB, PEPE) would break every trade and settlement that touches them.
+     */
+    function decimal_string(int|float|string $value, int $scale = 8): string
+    {
+        if (is_string($value) && preg_match('/^-?\d+(\.\d+)?$/', $value)) {
+            return $value;
+        }
+
+        return number_format((float) $value, $scale, '.', '');
+    }
+}
+
 if (! function_exists('site_brand')) {
     /**
      * Brand name shown in the landing navbar, guest footer, page titles and

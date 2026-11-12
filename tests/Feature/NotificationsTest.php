@@ -15,11 +15,20 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class NotificationsTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Uploads in these tests must not land in the real storage/app/public.
+        Storage::fake('public');
+    }
 
     private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
@@ -46,7 +55,7 @@ class NotificationsTest extends TestCase
         Notification::fake();
 
         $admin = User::factory()->create(['role' => 'admin']);
-        $user = User::factory()->create(['role' => 'user']);
+        $user = User::factory()->create(['role' => 'user', 'kyc_status' => 'verified']);
 
         $response = $this->actingAs($user)->post('/deposits', [
             'method' => 'bank_transfer',
@@ -146,7 +155,7 @@ class NotificationsTest extends TestCase
     public function test_admin_can_fetch_notifications_and_mark_all_read(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $user = User::factory()->create(['role' => 'user']);
+        $user = User::factory()->create(['role' => 'user', 'kyc_status' => 'verified']);
         Deposit::create(['user_id' => $user->id, 'method' => 'crypto', 'asset' => 'USDT', 'amount' => '5', 'status' => 'pending']);
         $this->actingAs($user)->post('/deposits', [
             'method' => 'bank_transfer',

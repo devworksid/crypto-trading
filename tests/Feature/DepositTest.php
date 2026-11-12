@@ -154,7 +154,7 @@ class DepositTest extends TestCase
         $this->assertNull($deposit->proof_image_url);
     }
 
-    public function test_proof_image_url_accessor_resolves_to_public_disk_url(): void
+    public function test_proof_image_url_accessor_resolves_to_secure_route(): void
     {
         $user = User::factory()->create(['role' => 'user']);
         $deposit = Deposit::create([
@@ -165,6 +165,6 @@ class DepositTest extends TestCase
             'proof_image' => 'deposits/proofs/sample.jpg',
         ]);
 
-        $this->assertStringContainsString('storage/deposits/proofs/sample.jpg', $deposit->proof_image_url);
+        $this->assertStringContainsString('secure-files/deposits/proofs/sample.jpg', $deposit->proof_image_url);
     }
 }

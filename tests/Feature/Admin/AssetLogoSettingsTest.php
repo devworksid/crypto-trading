@@ -6,11 +6,20 @@ use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AssetLogoSettingsTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Uploads in these tests must not land in the real storage/app/public.
+        Storage::fake('public');
+    }
 
     public function test_admin_can_view_asset_logo_section_in_settings(): void
     {
@@ -49,7 +58,7 @@ class AssetLogoSettingsTest extends TestCase
 
         $stored = Setting::where('key', 'asset_logo_BTC')->first();
         $this->assertNotNull($stored);
-        $this->assertFileExists(storage_path('app/public/'.$stored->value));
+        Storage::disk('public')->assertExists($stored->value);
     }
 
     public function test_admin_can_remove_when_not_uploaded(): void
@@ -92,7 +101,7 @@ class AssetLogoSettingsTest extends TestCase
 
         $stored = Setting::where('key', 'app_logo')->first();
         $this->assertNotNull($stored);
-        $this->assertFileExists(storage_path('app/public/'.$stored->value));
+        Storage::disk('public')->assertExists($stored->value);
     }
 
     public function test_admin_can_upload_favicon(): void
@@ -109,6 +118,6 @@ class AssetLogoSettingsTest extends TestCase
 
         $stored = Setting::where('key', 'favicon')->first();
         $this->assertNotNull($stored);
-        $this->assertFileExists(storage_path('app/public/'.$stored->value));
+        Storage::disk('public')->assertExists($stored->value);
     }
 }

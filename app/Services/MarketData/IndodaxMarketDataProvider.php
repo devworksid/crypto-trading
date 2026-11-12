@@ -4,6 +4,7 @@ namespace App\Services\MarketData;
 
 use App\Contracts\MarketDataProvider;
 
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -231,14 +232,18 @@ class IndodaxMarketDataProvider implements MarketDataProvider
                 $tickers = [];
 
                 foreach ($responses as $pairKey => $response) {
-                    if (! $response->successful()) {
+                    // On a connection error or timeout the pool hands back
+                    // the exception itself rather than a Response, so it has
+                    // no successful()/status() to call.
+                    if (! $response instanceof Response || ! $response->successful()) {
                         // A single dead pair is not a total outage: the
                         // cross-rate parse already skips any pair it can't
                         // find, so the remaining symbols stay live instead of
                         // freezing the whole board.
                         Log::warning('Indodax pair ticker failed.', [
                             'pair' => $pairKey,
-                            'status' => $response->status(),
+                            'status' => $response instanceof Response ? $response->status() : null,
+                            'error' => $response instanceof \Throwable ? $response->getMessage() : null,
                         ]);
 
                         continue;

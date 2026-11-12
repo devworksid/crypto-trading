@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\ChatAttachmentController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\StorageFileController;
 use App\Http\Controllers\User\ChatController as UserChatController;
 use App\Http\Controllers\User\DashboardController;
 use App\Http\Controllers\User\DepositController as UserDepositController;
@@ -29,38 +30,17 @@ use App\Http\Controllers\User\WithdrawalPasswordController;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
 
-// Custom storage routes - serves files from storage/app/public
-// Provides both /storage/ and /files/ endpoints (in case server blocks /storage/)
-Route::get('/storage/{path}', function ($path) {
-    $storagePath = storage_path('app/public/' . $path);
-    
-    if (!file_exists($storagePath)) {
-        abort(404);
-    }
-    
-    $mimeType = mime_content_type($storagePath);
-    
-    return response()->file($storagePath, [
-        'Content-Type' => $mimeType,
-        'Cache-Control' => 'public, max-age=31536000',
-    ]);
-})->where('path', '.*')->name('storage.file');
-
-// Alternative route using /files/ path (if /storage/ is blocked by server)
-Route::get('/files/{path}', function ($path) {
-    $storagePath = storage_path('app/public/' . $path);
-    
-    if (!file_exists($storagePath)) {
-        abort(404);
-    }
-    
-    $mimeType = mime_content_type($storagePath);
-    
-    return response()->file($storagePath, [
-        'Content-Type' => $mimeType,
-        'Cache-Control' => 'public, max-age=31536000',
-    ]);
-})->where('path', '.*')->name('files.serve');
+// Uploaded files from storage/app/public. Both /storage/ and /files/ are kept
+// (production blocks /storage/); see StorageFileController for the path and
+// privacy rules. KYC, deposit, withdrawal and chat files only go through
+// /secure-files/, which AdminSessionFallback authenticates for both the user
+// and the /admin session cookie.
+Route::get('/storage/{path}', [StorageFileController::class, 'public'])->where('path', '.*')->name('storage.file');
+Route::get('/files/{path}', [StorageFileController::class, 'public'])->where('path', '.*')->name('files.serve');
+Route::middleware('chat.attachment.auth')
+    ->get('/secure-files/{path}', [StorageFileController::class, 'secure'])
+    ->where('path', '.*')
+    ->name('files.secure');
 
 Route::get('/', function () {
     return view('landing');

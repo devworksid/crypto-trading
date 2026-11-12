@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Http\Controllers\StorageFileController;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -66,8 +67,8 @@ class ChatMessage extends Model
                     return route('chat.attachments.stream', ['chatMessage' => $this->id]);
                 }
 
-                // Use /files/ instead of /storage/ because server blocks /storage/ path
-                return asset('files/'.ltrim($this->attachment_path, '/'));
+                // Private uploads resolve to the authenticated /secure-files/ route
+                return StorageFileController::url($this->attachment_path);
             },
         );
     }

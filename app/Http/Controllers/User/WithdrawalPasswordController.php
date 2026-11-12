@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Support\WithdrawalPinGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -22,7 +23,7 @@ class WithdrawalPasswordController extends Controller
                 'required',
                 'digits:6',
                 function ($attribute, $value, $fail) use ($user) {
-                    if (! Hash::check($value, $user->withdrawal_password)) {
+                    if (! WithdrawalPinGuard::check($user, (string) $value, $attribute)) {
                         $fail('The current withdrawal password is incorrect.');
                     }
                 },

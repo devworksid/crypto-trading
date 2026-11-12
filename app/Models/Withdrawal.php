@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Http\Controllers\StorageFileController;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -47,10 +48,8 @@ class Withdrawal extends Model
     protected function proofImageUrl(): Attribute
     {
         return Attribute::make(
-            // Use /files/ instead of /storage/ because server blocks /storage/ path
-            get: fn (): ?string => $this->proof_image
-                ? asset('files/'.ltrim($this->proof_image, '/'))
-                : null,
+            // Private uploads resolve to the authenticated /secure-files/ route
+            get: fn (): ?string => StorageFileController::url($this->proof_image),
         );
     }
 }

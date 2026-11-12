@@ -4,6 +4,7 @@ use App\Http\Middleware\AdminSessionFallback;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureKycVerified;
 use App\Http\Middleware\RoleMiddleware;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SwitchAdminSessionCookie;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -22,6 +23,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(prepend: [
             SwitchAdminSessionCookie::class,
         ]);
+
+        $middleware->append(SecurityHeaders::class);
 
         $middleware->alias([
             'role' => RoleMiddleware::class,

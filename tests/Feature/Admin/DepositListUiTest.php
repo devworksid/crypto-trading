@@ -81,7 +81,7 @@ class DepositListUiTest extends TestCase
 
         $response->assertOk();
         $response->assertDontSee('No proof');
-        $response->assertSee('storage/deposits/proofs/sample.jpg', false);
+        $response->assertSee('secure-files/deposits/proofs/sample.jpg', false);
         $response->assertSee("deposit-proof-{$deposit->id}", false);
     }
 
@@ -154,12 +154,14 @@ class DepositListUiTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $user = User::factory()->create(['role' => 'user']);
-        $this->makeDeposit($user);
+        $deposit = $this->makeDeposit($user);
 
         $response = $this->actingAs($admin)->get(route('admin.deposits.index'));
 
+        // The list shows an "Approved" status counter, so match the action
+        // endpoints themselves rather than the word.
         $response->assertOk();
-        $response->assertDontSee('Approve');
-        $response->assertDontSee('Reject');
+        $response->assertDontSee(route('admin.deposits.approve', $deposit), false);
+        $response->assertDontSee(route('admin.deposits.reject', $deposit), false);
     }
 }

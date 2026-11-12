@@ -23,7 +23,7 @@
     
     @php $favicon = site_setting('favicon', site_setting('app_logo')); @endphp
     @if ($favicon)
-        <link rel="icon" href="{{ asset('storage/' . $favicon) }}?v={{ @filemtime(public_path('storage/' . $favicon)) ?: '1' }}">
+        <link rel="icon" href="{{ site_asset($favicon) }}?v={{ @filemtime(storage_path('app/public/' . $favicon)) ?: '1' }}">
     @endif
     
     <title>{{ $appName }} — Trading Crypto Profesional</title>
@@ -204,9 +204,8 @@
                 <div class="tv-widget-container border border-white/10 h-[300px] sm:h-[360px] lg:h-[440px]">
                     <div class="tradingview-widget-container js-chart-skeleton" style="height:100%;width:100%">
                         <div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div>
-                        <script type="text/javascript"
-                            src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js"
-                            async>
+                        <script type="text/plain" data-tv-lazy
+                            data-src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js">
                                 {
                                     "autosize": true,
                                         "symbol": "BINANCE:BTCUSDT",
@@ -264,9 +263,8 @@
                                 <div class="tradingview-widget-container js-chart-skeleton" style="height:100%;width:100%">
                                     <div class="tradingview-widget-container__widget" style="height:100%;width:100%">
                                     </div>
-                                    <script type="text/javascript"
-                                        src="https://s3.tradingview.com/external-embedding/embed-widget-market-overview.js"
-                                        async>
+                                    <script type="text/plain" data-tv-lazy
+                                        data-src="https://s3.tradingview.com/external-embedding/embed-widget-market-overview.js">
                                             {
                                                 "colorTheme": "dark",
                                                     "dateRange": "1D",
@@ -340,8 +338,8 @@
 
             <div class="tradingview-widget-container">
                 <div class="tradingview-widget-container__widget"></div>
-                <script type="text/javascript"
-                    src="https://s3.tradingview.com/external-embedding/embed-widget-tickers.js" async>
+                <script type="text/plain" data-tv-lazy
+                    data-src="https://s3.tradingview.com/external-embedding/embed-widget-tickers.js">
                         {
                             "symbols": [{
                                 "proName": "BINANCE:BTCUSDT",
@@ -424,9 +422,8 @@
                     <div class="h-[260px] sm:h-[300px] lg:h-[340px]">
                         <div class="tradingview-widget-container js-chart-skeleton" style="height:100%;width:100%">
                             <div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div>
-                            <script type="text/javascript"
-                                src="https://s3.tradingview.com/external-embedding/embed-widget-mini-symbol-overview.js"
-                                async>
+                            <script type="text/plain" data-tv-lazy
+                                data-src="https://s3.tradingview.com/external-embedding/embed-widget-mini-symbol-overview.js">
                                     {
                                         "symbol": "BINANCE:ETHUSDT",
                                             "width": "100%",
@@ -512,9 +509,8 @@
                 <div class="h-[380px] sm:h-[460px] lg:h-[560px] xl:h-[640px]">
                     <div class="tradingview-widget-container js-chart-skeleton" style="height:100%;width:100%">
                         <div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div>
-                        <script type="text/javascript"
-                            src="https://s3.tradingview.com/external-embedding/embed-widget-symbol-overview.js"
-                            async>
+                        <script type="text/plain" data-tv-lazy
+                            data-src="https://s3.tradingview.com/external-embedding/embed-widget-symbol-overview.js">
                                 {
                                     "symbols": [
                                         ["Bitcoin", "BINANCE:BTCUSDT|1D"],
@@ -682,6 +678,29 @@
 
     @include('partials.guest-footer')
 
+    {{-- Below-the-fold TradingView widgets are parked as text/plain and only
+    injected when scrolled near: each one pulls hundreds of files, and loading
+    all of them up front kept the mobile first paint around 8-9 seconds. --}}
+    <script>
+        (() => {
+            const parked = document.querySelectorAll('script[data-tv-lazy]');
+            const load = (el) => {
+                const s = document.createElement('script');
+                s.src = el.dataset.src;
+                s.async = true;
+                s.text = el.textContent;
+                el.replaceWith(s);
+            };
+            if (!('IntersectionObserver' in window)) { parked.forEach(load); return; }
+            const io = new IntersectionObserver((entries) => entries.forEach((e) => {
+                if (!e.isIntersecting) return;
+                io.unobserve(e.target);
+                const el = e.target.querySelector('script[data-tv-lazy]');
+                if (el) load(el);
+            }), { rootMargin: '400px 0px' });
+            parked.forEach((el) => io.observe(el.parentElement));
+        })();
+    </script>
 </body>
 
 </html>

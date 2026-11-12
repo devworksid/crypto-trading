@@ -27,7 +27,7 @@ NAVBAR
         {{-- Logo --}}
         <a href="{{ route('landing') }}" class="flex items-center gap-2.5 shrink-0">
             @if ($appLogo)
-                <img src="{{ asset('storage/' . $appLogo) }}" alt="{{ $brand }}" style="width: {{ logo_size() }}px; height: auto;" class="rounded-lg object-contain" />
+                <img src="{{ site_asset($appLogo) }}" alt="{{ $brand }}" style="width: {{ logo_size() }}px; height: auto;" class="rounded-lg object-contain" />
             @else
                 <span class="w-8 h-8 rounded-lg flex items-center justify-center font-extrabold text-sm bg-white/10 text-white border border-white/15">
                     {{ mb_strtoupper(mb_substr($brand, 0, 1)) }}

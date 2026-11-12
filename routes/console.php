@@ -9,8 +9,12 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 // Fast trades are also settled lazily on page load (see FastTradeController),
-// so this is a backstop for positions no one has viewed since expiring.
-Schedule::command('app:settle-fast-trades')->everyMinute();
+// so this is a backstop for positions no one has viewed since expiring. The
+// exit price is read when settlement runs, so a once-a-minute backstop let it
+// drift up to ~60s past expires_at; every 5s keeps that gap small.
+Schedule::command('app:settle-fast-trades')
+    ->everyFiveSeconds()
+    ->withoutOverlapping(2);
 
 // Pull the live price refresh off the request path — see the command for why
 // this has to run on its own process rather than inside a browser poll.

@@ -46,7 +46,7 @@ class TradingService
             throw ValidationException::withMessages(['pair' => 'Harga pasar sedang tidak tersedia.']);
         }
 
-        $price = (string) $quoteData['price'];
+        $price = decimal_string($quoteData['price']);
         $grossTotal = bcmul($amountBase, $price, 8);
         $fee = bcmul($grossTotal, (string) config('trading.fee_rate', 0), 8);
 

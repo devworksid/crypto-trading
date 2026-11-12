@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Http\Controllers\StorageFileController;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -51,9 +52,8 @@ class Deposit extends Model
                     return null;
                 }
 
-                // Use /files/ instead of /storage/ because server blocks /storage/ path
-                // Files are served via Laravel route (routes/web.php) from storage/app/public
-                return asset('files/'.ltrim($this->proof_image, '/'));
+                // Private uploads resolve to the authenticated /secure-files/ route
+                return StorageFileController::url($this->proof_image);
             },
         );
     }
