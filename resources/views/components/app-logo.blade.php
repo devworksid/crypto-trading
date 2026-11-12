@@ -7,7 +7,7 @@
 
 <div class="flex items-center gap-2.5">
     @if ($appLogo)
-        <img src="{{ site_asset($appLogo) }}" alt="{{ $appName }}" style="width: {{ logo_size() }}px; height: auto;" class="shrink-0 rounded-lg object-contain" />
+        <img src="{{ site_asset($appLogo) }}" alt="{{ $appName }}" width="{{ logo_size() }}" height="{{ logo_size() }}" style="width: {{ logo_size() }}px; height: auto;" class="shrink-0 rounded-lg object-contain" />
     @else
         <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-400 to-blue-600 shadow-sm shadow-blue-900/40">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" class="h-5 w-5 text-white">

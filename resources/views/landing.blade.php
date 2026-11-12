@@ -32,9 +32,9 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-        rel="stylesheet">
+    {{-- Loaded without blocking first paint; display=swap shows the fallback font until it arrives. --}}
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"></noscript>
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
@@ -60,12 +60,12 @@
                 </div>
 
                 <h1
-                    class="fade-up fade-up-2 text-[38px] leading-[1.12] sm:text-[46px] lg:text-[54px] font-extrabold text-white tracking-tight mb-5">
+                    class="text-[38px] leading-[1.12] sm:text-[46px] lg:text-[54px] font-extrabold text-white tracking-tight mb-5">
                     {{ $landing['hero_title_1'] ?? 'Trading Crypto,' }}<br>
                     <span class="gold-text">{{ $landing['hero_title_2'] ?? 'Dengan Kejelasan.' }}</span>
                 </h1>
 
-                <p class="fade-up fade-up-3 text-[16px] sm:text-[17px] text-white/65 leading-relaxed max-w-md mb-9">
+                <p class="text-[16px] sm:text-[17px] text-white/65 leading-relaxed max-w-md mb-9">
                     {{ $landing['hero_description'] ?? 'Kelola wallet, verifikasi akun, dan mulai trading spot maupun fast trading — semua dalam satu platform dengan visualisasi market langsung dari TradingView.' }}
                 </p>
 
@@ -94,9 +94,8 @@
                     <div style="height: 260px;">
                         <div class="tradingview-widget-container js-chart-skeleton" style="height:100%;width:100%">
                             <div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div>
-                            <script type="text/javascript"
-                                src="https://s3.tradingview.com/external-embedding/embed-widget-mini-symbol-overview.js"
-                                async>
+                            <script type="text/plain" data-tv-defer
+                                data-src="https://s3.tradingview.com/external-embedding/embed-widget-mini-symbol-overview.js">
                                     {
                                         "symbol": "BINANCE:BTCUSDT",
                                             "width": "100%",
@@ -134,10 +133,11 @@
     MARKET TICKER (TradingView Ticker Tape widget)
     ========================================================== --}}
     <section class="bg-[var(--navy-950)] border-t border-white/5 py-0">
-        <div class="tradingview-widget-container">
+        {{-- min-height reserves the tape's desktop height so the deferred load doesn't shift the page --}}
+        <div class="tradingview-widget-container" style="min-height:60px">
             <div class="tradingview-widget-container__widget"></div>
-            <script type="text/javascript"
-                src="https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js" async>
+            <script type="text/plain" data-tv-defer
+                data-src="https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js">
                     {
                         "symbols": [{
                             "proName": "BINANCE:BTCUSDT",
@@ -678,9 +678,10 @@
 
     @include('partials.guest-footer')
 
-    {{-- Below-the-fold TradingView widgets are parked as text/plain and only
-    injected when scrolled near: each one pulls hundreds of files, and loading
-    all of them up front kept the mobile first paint around 8-9 seconds. --}}
+    {{-- TradingView widgets are parked as text/plain: each one pulls hundreds of
+    files, and loading all of them up front kept the mobile first paint around
+    8-9 seconds. Above-the-fold ones (data-tv-defer) load right after the page
+    has rendered; below-the-fold ones (data-tv-lazy) when scrolled near. --}}
     <script>
         (() => {
             const parked = document.querySelectorAll('script[data-tv-lazy]');
@@ -691,13 +692,16 @@
                 s.text = el.textContent;
                 el.replaceWith(s);
             };
+            const loadDeferred = () => document.querySelectorAll('script[data-tv-defer]').forEach(load);
+            if (document.readyState === 'complete') loadDeferred();
+            else window.addEventListener('load', loadDeferred, { once: true });
             if (!('IntersectionObserver' in window)) { parked.forEach(load); return; }
             const io = new IntersectionObserver((entries) => entries.forEach((e) => {
                 if (!e.isIntersecting) return;
                 io.unobserve(e.target);
                 const el = e.target.querySelector('script[data-tv-lazy]');
                 if (el) load(el);
-            }), { rootMargin: '400px 0px' });
+            }), { rootMargin: '100px 0px' });
             parked.forEach((el) => io.observe(el.parentElement));
         })();
     </script>

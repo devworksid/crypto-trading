@@ -22,7 +22,7 @@ which is a valid destination, not a dead link.
             <div class="sm:col-span-2 lg:col-span-2">
                 <div class="flex items-center gap-2.5 mb-3">
                     @if ($appLogo)
-                        <img src="{{ site_asset($appLogo) }}" alt="{{ $brand }}" style="width: {{ logo_size() }}px; height: auto;" class="rounded-lg object-contain" />
+                        <img src="{{ site_asset($appLogo) }}" alt="{{ $brand }}" width="{{ logo_size() }}" height="{{ logo_size() }}" style="width: {{ logo_size() }}px; height: auto;" class="rounded-lg object-contain" />
                     @else
                         <span
                             class="w-8 h-8 rounded-lg bg-[var(--navy-800)] text-white flex items-center justify-center font-extrabold text-sm">{{ mb_strtoupper(mb_substr($brand, 0, 1)) }}</span>
