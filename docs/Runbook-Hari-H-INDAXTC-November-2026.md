@@ -1,9 +1,9 @@
 # Runbook Hari H — Pemasangan Perbaikan INDAXTC.COM
 
 Pelaksana: Ramdan Suwandi, Sultan Hasibuan
-Paket: `docs/deploy-2026-11-v2/` (36 file + `.user.ini`; 11 perbaikan + ISU-12 + ISU-01; 399 test lulus;
-gladi lokal 12 Nov 2026 lulus 6 skenario). Paket v1 `docs/deploy-2026-11/` **tidak dipakai lagi**.
-Paket dibuat ulang dengan: `python -I docs/deploy-2026-11-v2/build-paket.py isu-01-12-hardening`
+Paket: `docs/deploy-2026-11-v2/` (36 file + `.user.ini`; 11 perbaikan + ISU-12 + ISU-01 + optimasi kecepatan beranda;
+399 test lulus; gladi lokal 12 Nov 2026 lulus 6 skenario, diulang setelah optimasi kecepatan). Paket v1 `docs/deploy-2026-11/` **tidak dipakai lagi**.
+Paket dibuat ulang dengan: `python -I docs/deploy-2026-11-v2/build-paket.py perf-beranda`
 
 Isi tanggal dan jam sebelum mulai: ____________________ WIB
 
