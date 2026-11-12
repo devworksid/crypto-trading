@@ -41,6 +41,11 @@ return [
 
     'debug' => (bool) env('APP_DEBUG', false),
 
+    // GET /up fails when the scheduler heartbeat is older than 3 minutes
+    // (see App\Listeners\CheckApplicationHealth). On by default in
+    // production only, where cron is expected to run schedule:run.
+    'health_check_scheduler' => (bool) env('HEALTH_CHECK_SCHEDULER', env('APP_ENV') === 'production'),
+
     /*
     |--------------------------------------------------------------------------
     | Application URL

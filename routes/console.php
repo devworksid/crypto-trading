@@ -1,7 +1,9 @@
 <?php
 
+use App\Listeners\CheckApplicationHealth;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -27,3 +29,9 @@ Schedule::command('app:settle-fast-trades')
 Schedule::command('app:refresh-market-prices')
     ->everySecond()
     ->withoutOverlapping(2);
+
+// Proof of life for GET /up (see CheckApplicationHealth): if cron stops, the
+// heartbeat goes stale and the uptime monitor raises an alert.
+Schedule::call(fn () => Cache::put(CheckApplicationHealth::HEARTBEAT_KEY, now()->toIso8601String(), now()->addHour()))
+    ->name('health:scheduler-heartbeat')
+    ->everyMinute();

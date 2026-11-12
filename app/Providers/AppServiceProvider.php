@@ -3,10 +3,13 @@
 namespace App\Providers;
 
 use App\Contracts\MarketDataProvider;
+use App\Listeners\CheckApplicationHealth;
 use App\Services\MarketData\BinanceMarketDataProvider;
 use App\Services\MarketData\FailoverMarketDataProvider;
 use App\Services\MarketData\IndodaxMarketDataProvider;
 use App\Services\MarketData\MockMarketDataProvider;
+use Illuminate\Foundation\Events\DiagnosingHealth;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -48,6 +51,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Event::listen(DiagnosingHealth::class, CheckApplicationHealth::class);
     }
 }
