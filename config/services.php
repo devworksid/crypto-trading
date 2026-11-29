@@ -36,6 +36,12 @@ return [
     ],
 
     'indodax' => [
+        // Public ticker/summaries endpoint needs no API key. Indodax is a
+        // Bappebti-licensed Indonesian exchange, used as the automatic
+        // fallback whenever Binance is unreachable — see
+        // FailoverMarketDataProvider.
+        'base_url' => env('INDODAX_BASE_URL', 'https://indodax.com'),
+
         // Public market-data WebSocket. Unlike the REST ticker, this pushes a
         // frame the instant a trade prints, so the price reaches the browser in
         // well under a second instead of after a REST round trip plus the
@@ -102,12 +108,32 @@ return [
         'enabled' => env('BINANCE_ENABLED', true),
     ],
 
-    'indodax' => [
-        // Public ticker/summaries endpoint needs no API key. Indodax is a
-        // Bappebti-licensed Indonesian exchange, used as the automatic
-        // fallback whenever Binance above is unreachable — see
-        // FailoverMarketDataProvider.
-        'base_url' => env('INDODAX_BASE_URL', 'https://indodax.com'),
+    'deposit' => [
+        // Client-supplied SHIB (ERC20) deposit address, read only by
+        // PaymentMethodSeeder. Leave empty to add it in the admin panel.
+        'shib_erc20_address' => env('DEPOSIT_SHIB_ERC20_ADDRESS', ''),
+    ],
+
+    'coinbase' => [
+        // Coinbase Exchange public market data (GET /products/{id}/ticker),
+        // no API key. Backup source between Binance and Indodax; see
+        // CoinbaseMarketDataProvider. Only called by the scheduler
+        // (app:refresh-market-prices), never on a user request.
+        'enabled' => env('COINBASE_ENABLED', true),
+        'base_url' => env('COINBASE_BASE_URL', 'https://api.exchange.coinbase.com'),
+        'timeout' => env('COINBASE_TIMEOUT', 3),
+        // Total tries per request; only 429/5xx are retried, a connection
+        // failure is not.
+        'attempts' => env('COINBASE_ATTEMPTS', 2),
+        // After a connection failure, skip Coinbase for this many seconds.
+        'circuit_cooldown' => env('COINBASE_CIRCUIT_COOLDOWN', 30),
+        // Coinbase rejects requests without a User-Agent.
+        'user_agent' => env('COINBASE_USER_AGENT', 'market-price-client'),
+        // Browser-side live prices: one public (no-auth) WebSocket per page on
+        // the Advanced Trade market-data feed, "ticker" channel. See
+        // resources/js/live-prices.js. Symbol => product map: market.coinbase_ws_products.
+        'ws_enabled' => env('COINBASE_WS_ENABLED', true),
+        'ws_url' => env('COINBASE_WS_URL', 'wss://advanced-trade-ws.coinbase.com'),
     ],
 
     'coingecko' => [

@@ -100,7 +100,7 @@
                             </span>
                         </div>
 
-                        <p data-field="price" class="mt-4 font-mono text-2xl font-bold tabular-nums text-[#06142F] transition-colors duration-500">{{ number_format($q['price'], 2) }}</p>
+                        <p data-field="price" class="mt-4 font-mono text-2xl font-bold tabular-nums text-[#06142F] transition-colors duration-500">{{ format_market_price($q['price']) }}</p>
                         <p class="text-xs text-slate-400">USDT</p>
 
                         <div class="mt-4 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-xs">
@@ -129,7 +129,7 @@
     function updateMarketCard(symbol, price) {
         document.querySelectorAll(`[data-quote-card="${symbol}"] [data-field="price"]`).forEach((el) => {
             const previous = parseFloat(el.dataset.rawPrice || el.textContent.replace(/,/g, ''));
-            const formatted = price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 8 });
+            const formatted = window.formatMarketPrice(price);
 
             el.textContent = formatted;
             el.dataset.rawPrice = price;
@@ -147,7 +147,7 @@
         });
     }
 
-    // window.startPolling/startLiveTrades live in the Vite bundle, which is
+    // window.startPolling/startLivePrices live in the Vite bundle, which is
     // loaded as a deferred <script type="module"> — it only finishes
     // executing once the whole document has parsed. A plain inline <script>
     // like this one runs synchronously at its position in the HTML, which
@@ -171,9 +171,11 @@
                 document.querySelectorAll(`[data-quote-card="${q.symbol}"] [data-field="low_24h"]`).forEach((el) => { el.textContent = q.low_24h.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 8 }); });
                 document.querySelectorAll(`[data-quote-card="${q.symbol}"] [data-field="volume_24h"]`).forEach((el) => { el.textContent = updated.volume_24h.toLocaleString('en-US'); });
             });
-        }, 3000);
+        }, 3000, { hiddenIntervalMs: null }); // market data: paused while the tab is hidden
 
-        window.startLiveTrades(@json($binanceSymbols), updateMarketCard);
+        if (typeof window.startLivePrices === 'function') {
+            window.startLivePrices(null, updateMarketCard);
+        }
     });
 </script>
 @endsection

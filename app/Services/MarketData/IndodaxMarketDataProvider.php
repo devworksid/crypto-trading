@@ -179,11 +179,14 @@ class IndodaxMarketDataProvider implements MarketDataProvider
      */
     private function indodaxQuotes(): array
     {
-        return Cache::remember(
+        // Single-flight on expiry; cache-only (fresh entries only, no stale
+        // snapshot) while a page is rendering — see UpstreamGuard.
+        return UpstreamGuard::remember(
             self::INDODAX_CACHE_KEY,
-            config('market.cache_ttl', 5),
+            (int) config('market.cache_ttl', 5),
             fn () => $this->fetchIndodaxQuotes(),
-        );
+            fn ($quotes) => $quotes !== [],
+        ) ?? [];
     }
 
     /**
@@ -285,11 +288,14 @@ class IndodaxMarketDataProvider implements MarketDataProvider
      */
     private function coingeckoQuotes(): array
     {
-        return Cache::remember(
+        // Single-flight on expiry; cache-only (fresh entries only, no stale
+        // snapshot) while a page is rendering — see UpstreamGuard.
+        return UpstreamGuard::remember(
             self::COINGECKO_CACHE_KEY,
-            config('market.coingecko_cache_ttl', 30),
+            (int) config('market.coingecko_cache_ttl', 30),
             fn () => $this->fetchCoingeckoQuotes(),
-        );
+            fn ($quotes) => $quotes !== [],
+        ) ?? [];
     }
 
     /**

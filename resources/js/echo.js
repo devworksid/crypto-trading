@@ -63,7 +63,12 @@ const isNoEchoPage = noEchoPaths.some(
         window.location.pathname.startsWith(path + "/"),
 );
 
-if (!isGuestMarketingPage && !isNoEchoPage) {
+// Guest auth layouts (layouts/guest, components/auth-split-layout: login,
+// register, password reset, verification) set this before the bundle loads.
+// Nothing there subscribes to a channel, so no socket is opened at all.
+const realtimeDisabled = window.__REALTIME_DISABLED__ === true;
+
+if (!realtimeDisabled && !isGuestMarketingPage && !isNoEchoPage) {
     window.Echo = new Echo({
         broadcaster: "reverb",
         key: import.meta.env.VITE_REVERB_APP_KEY,

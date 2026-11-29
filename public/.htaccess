@@ -31,3 +31,19 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
 </IfModule>
+
+# --- Performance: compression + long-lived caching of Vite build assets ---
+# Every file under /build/assets/ has a content hash in its name, so a new
+# deploy produces new URLs; caching them for a year is safe and saves the
+# repeat download (~350 KB JS + ~115 KB CSS) on every page view.
+# All blocks are IfModule-guarded: on a server without the module they are
+# skipped instead of breaking the site (Apache and LiteSpeed both honour them).
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml application/json application/javascript text/javascript application/xml image/svg+xml
+</IfModule>
+
+<IfModule mod_headers.c>
+    <If "%{REQUEST_URI} =~ m#^/build/assets/#">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+</IfModule>

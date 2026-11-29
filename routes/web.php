@@ -114,6 +114,7 @@ Route::middleware(['auth', 'verified', 'role:user', 'account.active'])->group(fu
 
     Route::get('/wallet', [WalletController::class, 'index'])->name('wallet.index');
     Route::get('/wallet/value', [WalletController::class, 'value'])->name('wallet.value');
+    Route::get('/wallet/chart', [WalletController::class, 'chart'])->name('wallet.chart');
 
     Route::get('/deposits', [UserDepositController::class, 'index'])->name('deposits.index');
     Route::post('/deposits', [UserDepositController::class, 'store'])
@@ -138,6 +139,11 @@ Route::middleware(['auth', 'verified', 'role:user', 'account.active'])->group(fu
     Route::post('/fast-trading', [FastTradeController::class, 'store'])
         ->middleware('kyc.verified:trading')
         ->name('fast-trading.store');
+    Route::get('/fast-trading/payouts/pending', [FastTradeController::class, 'pendingPayouts'])->name('fast-trading.payouts.pending');
+    Route::get('/fast-trading/statuses', [FastTradeController::class, 'statuses'])->name('fast-trading.statuses');
+    Route::get('/fast-trading/candles/{symbol}', [FastTradeController::class, 'candles'])
+        ->where('symbol', '[A-Za-z0-9]{1,15}')
+        ->name('fast-trading.candles');
     Route::get('/fast-trading/{fastTrade}/status', [FastTradeController::class, 'status'])->name('fast-trading.status');
 
     // Polled by the floating chat widget (layouts/users.blade.php) — not

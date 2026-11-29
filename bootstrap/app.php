@@ -3,6 +3,7 @@
 use App\Http\Middleware\AdminSessionFallback;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureKycVerified;
+use App\Http\Middleware\MarketDataCacheOnly;
 use App\Http\Middleware\RoleMiddleware;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SwitchAdminSessionCookie;
@@ -25,6 +26,12 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->append(SecurityHeaders::class);
+
+        // Page renders never wait on Binance/Indodax/CoinGecko: market data is
+        // read from the scheduler-warmed cache only (polls and POSTs excluded).
+        $middleware->web(append: [
+            MarketDataCacheOnly::class,
+        ]);
 
         $middleware->alias([
             'role' => RoleMiddleware::class,

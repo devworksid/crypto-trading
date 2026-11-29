@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Contracts\MarketDataProvider;
 use App\Listeners\CheckApplicationHealth;
 use App\Services\MarketData\BinanceMarketDataProvider;
+use App\Services\MarketData\CoinbaseMarketDataProvider;
 use App\Services\MarketData\FailoverMarketDataProvider;
 use App\Services\MarketData\IndodaxMarketDataProvider;
 use App\Services\MarketData\MockMarketDataProvider;
@@ -35,14 +36,22 @@ class AppServiceProvider extends ServiceProvider
                 return $app->make(MockMarketDataProvider::class);
             }
 
-            if (! config('services.binance.enabled')) {
-                return $app->make(IndodaxMarketDataProvider::class);
-            }
+            // Order comes from market.price_sources (MARKET_PRICE_SOURCES).
+            // Disabled sources are skipped, and Indodax is always kept as the
+            // last resort because it is the only one that also covers XAU.
+            $available = [
+                'binance' => fn () => config('services.binance.enabled') ? $app->make(BinanceMarketDataProvider::class) : null,
+                'coinbase' => fn () => config('services.coinbase.enabled') ? $app->make(CoinbaseMarketDataProvider::class) : null,
+                'indodax' => fn () => $app->make(IndodaxMarketDataProvider::class),
+            ];
 
-            return new FailoverMarketDataProvider(
-                $app->make(BinanceMarketDataProvider::class),
-                $app->make(IndodaxMarketDataProvider::class),
-            );
+            $order = array_values(array_unique([...config('market.price_sources', []), 'indodax']));
+            $sources = array_values(array_filter(array_map(
+                fn ($name) => isset($available[$name]) ? $available[$name]() : null,
+                $order,
+            )));
+
+            return count($sources) === 1 ? $sources[0] : new FailoverMarketDataProvider(...$sources);
         });
     }
 

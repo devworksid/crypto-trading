@@ -13,7 +13,13 @@
     @endphp
 
     <div
-        x-data="portfolioLive({ totalValue: {{ (float) $portfolio['total_value'] }}, availableBalance: {{ (float) $portfolio['available_balance'] }} })"
+        x-data="portfolioLive({
+            totalValue: {{ (float) $portfolio['total_value'] }},
+            availableBalance: {{ (float) $portfolio['available_balance'] }},
+            valueUrl: @js(route('wallet.value')),
+            chartUrl: @js(route('wallet.chart')),
+            pollIntervalMs: @js($livePollIntervalMs),
+        })"
         x-init="startLivePolling()"
         class="-mx-4 -mt-5 sm:-mx-6 sm:-mt-6 lg:-mx-10 lg:-mt-8"
     >
@@ -25,12 +31,17 @@
                         <h2 class="text-xl font-semibold tracking-tight text-white">Wallet</h2>
                         <p class="mt-1 text-sm text-slate-300">Kelola saldo, deposit, withdrawal, dan aktivitas wallet Anda.</p>
                     </div>
-                    <span class="flex items-center gap-1.5 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-400">
+                    <span
+                        class="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium"
+                        :class="liveStatus === 'offline' ? 'border-amber-500/30 bg-amber-500/10 text-amber-500' : 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400'"
+                        role="status"
+                        aria-live="polite"
+                    >
                         <span class="relative flex h-1.5 w-1.5">
-                            <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
-                            <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+                            <span x-show="liveStatus === 'live'" class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
+                            <span class="relative inline-flex h-1.5 w-1.5 rounded-full" :class="liveStatus === 'offline' ? 'bg-amber-400' : 'bg-emerald-400'"></span>
                         </span>
-                        Nilai Live
+                        <span x-text="liveStatus === 'offline' ? 'Terputus, mencoba lagi…' : 'Nilai Live'">Nilai Live</span>
                     </span>
                 </div>
             </div>
@@ -88,21 +99,117 @@
         </div>
 
         <div class="mt-6 space-y-6 px-4 pb-12 sm:px-6 lg:px-10">
-            <!-- Portfolio Performance Chart -->
-            <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <!-- Portfolio Performance Chart with Fullscreen -->
+            <div 
+                x-data="chartFullscreen()"
+                x-ref="chartFullscreenWrapper"
+                class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all"
+                :class="isFullscreen ? 'fixed inset-0 z-[9999] flex flex-col rounded-none' : ''"
+            >
                 <div class="border-b border-slate-100 px-5 py-4">
-                    <h3 class="text-sm font-semibold text-[#06142F]">Performa Portfolio</h3>
-                    <p class="mt-1 text-xs text-slate-400">Nilai portfolio dalam sesi ini</p>
+                    <div class="flex flex-wrap items-center justify-between gap-4">
+                        <div class="flex items-center gap-3">
+                            <div class="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-blue-600">
+                                <svg class="h-5 w-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a2.25 2.25 0 00-2.25-2.25H15a3 3 0 11-6 0H5.25A2.25 2.25 0 003 12m18 0v6a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 18v-6m18 0V9a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 9v3" />
+                                </svg>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-semibold text-[#06142F]">Grafik Nilai Portfolio</h3>
+                                <p class="mt-0.5 flex items-center gap-2">
+                                    <span class="font-mono text-lg font-bold text-blue-600 tabular-nums" x-text="'$' + totalValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })">
+                                        ${{ number_format($portfolio['total_value'], 2) }}
+                                    </span>
+                                    <span class="text-xs text-slate-400" x-text="chartSummary"></span>
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <!-- Candle / Line toggle -->
+                            <div class="flex items-center gap-1 rounded-lg bg-slate-50 p-1" role="group" aria-label="Jenis grafik">
+                                <button type="button" @click="setChartType('candle')" :aria-pressed="chartType === 'candle'" :class="chartType === 'candle' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'" class="rounded px-3 py-1.5 text-xs font-medium transition-all">
+                                    Candle
+                                </button>
+                                <button type="button" @click="setChartType('line')" :aria-pressed="chartType === 'line'" :class="chartType === 'line' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'" class="rounded px-3 py-1.5 text-xs font-medium transition-all">
+                                    Line
+                                </button>
+                            </div>
+
+                            <!-- Timeframe buttons -->
+                            <div class="flex items-center gap-1 rounded-lg bg-slate-50 p-1" role="group" aria-label="Rentang waktu">
+                                @foreach ($chartRanges as $range)
+                                    <button type="button" @click="setTimeframe(@js($range))" :aria-pressed="timeframe === @js($range)" :class="timeframe === @js($range) ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'" class="rounded px-3 py-1.5 text-xs font-medium transition-all">
+                                        {{ $range }}
+                                    </button>
+                                @endforeach
+                            </div>
+                            
+                            <!-- Fullscreen Toggle Button -->
+                            <button
+                                type="button"
+                                @click="toggleFullscreen()"
+                                :title="isFullscreen ? 'Exit Fullscreen (Esc)' : 'Fullscreen'"
+                                class="group relative flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-all hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600"
+                            >
+                                <!-- Fullscreen Icon -->
+                                <svg 
+                                    x-show="!isFullscreen" 
+                                    class="h-4 w-4" 
+                                    viewBox="0 0 24 24" 
+                                    fill="none" 
+                                    stroke="currentColor" 
+                                    stroke-width="2"
+                                >
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5h-4m4 0v-4m0 4l-5-5" />
+                                </svg>
+                                
+                                <!-- Exit Fullscreen Icon -->
+                                <svg 
+                                    x-show="isFullscreen" 
+                                    x-cloak
+                                    class="h-4 w-4" 
+                                    viewBox="0 0 24 24" 
+                                    fill="none" 
+                                    stroke="currentColor" 
+                                    stroke-width="2"
+                                >
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4.5M9 9H4.5M9 9L3.75 3.75M15 9h4.5M15 9V4.5M15 9l5.25-5.25M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
                 </div>
-                <div class="relative px-5 py-4">
-                    <div x-ref="chartContainer" class="h-64 w-full" style="min-height: 256px;">
+                <div 
+                    class="relative bg-gradient-to-br from-slate-50/50 to-white px-5 py-6 transition-all"
+                    :class="isFullscreen ? 'flex-1 overflow-hidden' : ''"
+                >
+                    <div 
+                        x-ref="chartContainer" 
+                        class="w-full transition-all"
+                        :class="isFullscreen ? 'h-full' : 'h-80'"
+                        :style="isFullscreen ? '' : 'min-height: 320px;'"
+                    >
                         <!-- Chart will be rendered here -->
                     </div>
-                    <div x-show="chartDataPoints.length === 0" class="absolute inset-0 flex flex-col items-center justify-center gap-2">
-                        <svg class="h-8 w-8 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
-                        </svg>
-                        <p class="text-sm text-slate-400">Mengumpulkan data performa...</p>
+                    <div x-show="chartState === 'error'" x-cloak class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white text-center">
+                        <p class="text-sm font-semibold text-slate-600">Grafik gagal dimuat</p>
+                        <p class="text-xs text-slate-400">Riwayat nilai portfolio tidak dapat diambil saat ini.</p>
+                        <button type="button" @click="loadChart()" class="mt-2 rounded-lg bg-[#06142F] px-4 py-1.5 text-xs font-semibold text-white">Coba lagi</button>
+                    </div>
+                    <div x-show="chartState === 'loading'" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/80 backdrop-blur-sm">
+                        <div class="relative">
+                            <div class="absolute inset-0 animate-ping rounded-full bg-blue-400 opacity-75"></div>
+                            <div class="relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-blue-600">
+                                <svg class="h-8 w-8 animate-pulse text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+                                </svg>
+                            </div>
+                        </div>
+                        <div class="text-center">
+                            <p class="text-sm font-semibold text-slate-600">Memuat Riwayat Nilai Portfolio</p>
+                            <p class="mt-1 text-xs text-slate-400">Menyusun candle dari riwayat tersimpan…</p>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -137,12 +244,12 @@
                                                 </div>
                                             </div>
                                             <div class="text-right">
-                                                <p data-field="value" class="font-mono text-sm font-semibold tabular-nums text-[#06142F]">{{ rtrim(rtrim(number_format($holding['value'], 2), '0'), '.') }}</p>
+                                                <p data-field="value" class="font-mono text-sm font-semibold tabular-nums text-[#06142F]">{{ format_market_price($holding['value']) }}</p>
                                                 <p class="text-xs font-medium text-slate-400">USDT</p>
                                             </div>
                                         </div>
                                         <div class="mt-3 flex items-center justify-between text-xs">
-                                            <span class="text-slate-400">Harga <span data-field="price" class="font-mono font-medium text-slate-600">{{ rtrim(rtrim(number_format($holding['price'], 2), '0'), '.') }}</span></span>
+                                            <span class="text-slate-400">Harga <span data-field="price" class="font-mono font-medium text-slate-600">{{ format_market_price($holding['price']) }}</span></span>
                                             <span class="text-slate-400">Alokasi <span data-field="allocation" class="font-mono font-medium text-slate-600">{{ $holding['allocation'] }}%</span></span>
                                         </div>
                                         <div class="mt-1.5 h-1.5 w-full rounded-full bg-slate-100">
@@ -280,146 +387,5 @@
 @endsection
 
 @section('scripts')
-<script>
-    function portfolioLive({ totalValue, availableBalance }) {
-        return {
-            totalValue,
-            availableBalance,
-            chartDataPoints: [],
-            chart: null,
-            chartSeries: null,
-
-            startLivePolling() {
-                // Initialize chart after DOM is ready
-                this.$nextTick(() => {
-                    this.initChart();
-                    // Add initial data point after chart is initialized
-                    if (this.chartSeries) {
-                        this.addChartDataPoint(totalValue);
-                    }
-                });
-
-                window.startPolling(@json(route('wallet.value')), (data) => {
-                    this.totalValue = data.total_value;
-                    this.availableBalance = data.available_balance;
-
-                    // Add new data point to chart
-                    if (this.chartSeries) {
-                        this.addChartDataPoint(data.total_value);
-                    }
-
-                    data.holdings.forEach((h) => {
-                        document.querySelectorAll(`[data-holding="${h.asset}"] [data-field="price"]`)
-                            .forEach((el) => { el.textContent = h.price.toFixed(2); });
-
-                        document.querySelectorAll(`[data-holding="${h.asset}"] [data-field="value"]`)
-                            .forEach((el) => { el.textContent = h.value.toFixed(2); });
-
-                        document.querySelectorAll(`[data-holding="${h.asset}"] [data-field="allocation"]`)
-                            .forEach((el) => { el.textContent = h.allocation + '%'; });
-
-                        document.querySelectorAll(`[data-holding="${h.asset}"] [data-field="allocation-bar"]`)
-                            .forEach((el) => { el.style.width = h.allocation + '%'; });
-                    });
-                }, 5000);
-            },
-
-            initChart() {
-                const container = this.$refs.chartContainer;
-                if (!container || typeof window.createChart === 'undefined' || typeof window.LineSeries === 'undefined') {
-                    return;
-                }
-
-                try {
-                    this.chart = window.createChart(container, {
-                        width: container.clientWidth,
-                        height: 256,
-                        layout: {
-                            background: { color: 'transparent' },
-                            textColor: '#64748b',
-                        },
-                        grid: {
-                            vertLines: { color: '#f1f5f9' },
-                            horzLines: { color: '#f1f5f9' },
-                        },
-                        rightPriceScale: {
-                            borderColor: '#e2e8f0',
-                        },
-                        timeScale: {
-                            borderColor: '#e2e8f0',
-                            timeVisible: true,
-                            secondsVisible: false,
-                        },
-                        crosshair: {
-                            vertLine: {
-                                color: '#94a3b8',
-                                width: 1,
-                                style: 2,
-                                labelBackgroundColor: '#06142F',
-                            },
-                            horzLine: {
-                                color: '#94a3b8',
-                                width: 1,
-                                style: 2,
-                                labelBackgroundColor: '#06142F',
-                            },
-                        },
-                    });
-
-                    // Use v5 API: chart.addSeries(SeriesType, options)
-                    this.chartSeries = this.chart.addSeries(window.LineSeries, {
-                        color: '#3b82f6',
-                        lineWidth: 2,
-                        crosshairMarkerVisible: true,
-                        crosshairMarkerRadius: 4,
-                        crosshairMarkerBorderColor: '#3b82f6',
-                        crosshairMarkerBackgroundColor: '#ffffff',
-                        lastValueVisible: true,
-                        priceLineVisible: true,
-                    });
-
-                    // Handle responsive resize
-                    const resizeObserver = new ResizeObserver(() => {
-                        if (this.chart && container.clientWidth > 0) {
-                            this.chart.applyOptions({ width: container.clientWidth });
-                            this.chart.timeScale().fitContent();
-                        }
-                    });
-                    resizeObserver.observe(container);
-                } catch (error) {
-                    console.error('Failed to initialize chart:', error);
-                }
-            },
-
-            addChartDataPoint(value) {
-                if (!this.chartSeries) {
-                    return;
-                }
-
-                try {
-                    const timestamp = Math.floor(Date.now() / 1000);
-                    
-                    this.chartDataPoints.push({
-                        time: timestamp,
-                        value: parseFloat(value),
-                    });
-
-                    // Keep last 300 points (5 minutes at 1s intervals)
-                    if (this.chartDataPoints.length > 300) {
-                        this.chartDataPoints.shift();
-                    }
-
-                    this.chartSeries.setData(this.chartDataPoints);
-                    
-                    // Auto-fit content after we have some data points
-                    if (this.chart && this.chartDataPoints.length > 1) {
-                        this.chart.timeScale().fitContent();
-                    }
-                } catch (error) {
-                    console.error('Failed to update chart:', error);
-                }
-            },
-        };
-    }
-</script>
+@include('users.wallet.partials.portfolio-chart-script')
 @endsection

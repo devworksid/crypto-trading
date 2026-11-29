@@ -177,3 +177,29 @@ if (! function_exists('sidebar_section_title')) {
         return $title !== '' ? $title : $defaultTitle;
     }
 }
+
+if (! function_exists('market_price_decimals')) {
+    /**
+     * Decimals for showing a USDT price/value: 2 from 1 up, otherwise enough
+     * for ~4 significant digits (SHIB ~0.0000034 must never read "0.00").
+     * Mirrors window.formatMarketPrice in layouts.users / layouts.admin.
+     */
+    function market_price_decimals(float|int|string|null $value): int
+    {
+        $abs = abs((float) $value);
+
+        return ($abs > 0 && $abs < 1) ? min(10, (int) ceil(-log10($abs)) + 3) : 2;
+    }
+}
+
+if (! function_exists('format_market_price')) {
+    /**
+     * Display-only formatting of a USDT price/value with dynamic decimals.
+     */
+    function format_market_price(float|int|string|null $value): string
+    {
+        $number = (float) $value;
+
+        return number_format($number, market_price_decimals($number));
+    }
+}

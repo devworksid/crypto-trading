@@ -30,22 +30,32 @@
            visual language as e-commerce order-tracking ("dikemas -> dikirim
            -> diterima") progress bars, scaled down to sit under the big
            status ring rather than replace it. */
+        /* Both track animations move with `transform` only, so they run on
+           the compositor. The originals animated background-position (a
+           repaint every frame) and `left` (a full page LAYOUT every frame:
+           measured 60 layouts/s on /fast-trading while a payout was pending).
+           Same paths as before: the dashed layer is 12px wider than the track
+           and slides 12px left; the dot rides a full-width carrier whose
+           translateX(100%) equals the track width, i.e. the old left: 100%. */
         @keyframes ft-line-flow {
-            from { background-position: 0 0; }
-            to { background-position: -12px 0; }
+            from { transform: translateX(0); }
+            to { transform: translateX(-12px); }
         }
         .ft-line-flow {
+            right: -12px;
             background-image: repeating-linear-gradient(90deg, currentColor 0 3px, transparent 3px 7px);
             animation: ft-line-flow 0.5s linear infinite;
+            will-change: transform;
         }
         @keyframes ft-dot-travel {
-            0% { left: -2px; opacity: 0; }
+            0% { transform: translateX(-2px); opacity: 0; }
             15% { opacity: 1; }
             85% { opacity: 1; }
-            100% { left: 100%; opacity: 0; }
+            100% { transform: translateX(100%); opacity: 0; }
         }
         .ft-dot-travel {
             animation: ft-dot-travel 0.9s linear infinite;
+            will-change: transform, opacity;
         }
         /* Motion for the compact payout rows. The panel is short, so the
            animation has to sell "this is still being processed" from a single
@@ -169,7 +179,7 @@
         x-data="fastTradingPanel({
             prices: @js($quotes->filter()->map(fn ($q) => $q['price'])),
             initialSymbol: @js($initialSymbol),
-            initialCandles: @js($candles),
+            candlesUrl: @js(url('/fast-trading/candles')),
             binanceSymbols: @js($binanceSymbols),
             balance: @js($walletBalance),
             payoutMultipliers: @js($payoutMultipliers),
@@ -177,7 +187,7 @@
             indodaxUsdtPair: @js(config('market.indodax_usdt_idr_pair')),
             smoothLive: @js($smoothLive),
         })"
-        x-init="init(); @if ($errors->has('amount') && str_contains($errors->first('amount'), 'Saldo')) $nextTick(() => $dispatch('open-modal', 'insufficient-balance')); @endif"
+        x-init="@if ($errors->has('amount') && str_contains($errors->first('amount'), 'Saldo')) $nextTick(() => $dispatch('open-modal', 'insufficient-balance')); @endif"
         class="-mx-4 -mt-5 sm:-mx-6 sm:-mt-6 lg:-mx-10 lg:-mt-8"
     >
         <!-- Navy hero header section -->
@@ -223,8 +233,13 @@
             <!-- Main layout: chart + tabs (left) / payout process tracker (right, sticky) -->
             <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
                 <div class="space-y-6 lg:col-span-8">
-                    <!-- Chart -->
-                    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <!-- Chart with Fullscreen Support -->
+                    <div 
+                        x-data="chartFullscreen()"
+                        x-ref="chartContainer"
+                        class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all"
+                        :class="isFullscreen ? 'fixed inset-0 z-[9999] rounded-none' : ''"
+                    >
                         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                             <div class="flex items-center gap-3">
                                 @foreach ($symbols as $s)
@@ -247,37 +262,111 @@
                                     class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700"
                                 >indikatif</span>
                             </div>
-                            <div class="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-0.5">
-                                <template x-for="tf in timeframes" :key="tf.value">
-                                    <button
-                                        type="button"
-                                        @click="setTimeframe(tf.value)"
-                                        :class="timeframe === tf.value ? 'bg-white text-[#06142F] shadow-sm' : 'text-slate-500 hover:text-[#06142F]'"
-                                        class="rounded-md px-2.5 py-1 text-[11px] font-semibold uppercase transition-colors"
-                                        x-text="tf.label"
-                                    ></button>
-                                </template>
+                            <div class="flex items-center gap-2">
+                                <!-- Timeframe Selector -->
+                                <div class="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-0.5">
+                                    <template x-for="tf in timeframes" :key="tf.value">
+                                        <button
+                                            type="button"
+                                            @click="setTimeframe(tf.value)"
+                                            :class="timeframe === tf.value ? 'bg-white text-[#06142F] shadow-sm' : 'text-slate-500 hover:text-[#06142F]'"
+                                            class="rounded-md px-2.5 py-1 text-[11px] font-semibold uppercase transition-colors"
+                                            x-text="tf.label"
+                                        ></button>
+                                    </template>
+                                </div>
+                                
+                                <!-- Fullscreen Toggle Button -->
+                                <button
+                                    type="button"
+                                    @click="toggleFullscreen()"
+                                    :title="isFullscreen ? 'Exit Fullscreen (Esc)' : 'Fullscreen'"
+                                    class="group relative flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-all hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600"
+                                >
+                                    <!-- Fullscreen Icon (when not fullscreen) -->
+                                    <svg 
+                                        x-show="!isFullscreen" 
+                                        class="h-4 w-4" 
+                                        viewBox="0 0 24 24" 
+                                        fill="none" 
+                                        stroke="currentColor" 
+                                        stroke-width="2"
+                                    >
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5h-4m4 0v-4m0 4l-5-5" />
+                                    </svg>
+                                    
+                                    <!-- Exit Fullscreen Icon (when fullscreen) -->
+                                    <svg 
+                                        x-show="isFullscreen" 
+                                        x-cloak
+                                        class="h-4 w-4" 
+                                        viewBox="0 0 24 24" 
+                                        fill="none" 
+                                        stroke="currentColor" 
+                                        stroke-width="2"
+                                    >
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4.5M9 9H4.5M9 9L3.75 3.75M15 9h4.5M15 9V4.5M15 9l5.25-5.25M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25" />
+                                    </svg>
+                                    
+                                    <!-- Tooltip -->
+                                    <span class="pointer-events-none absolute -bottom-10 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-800 px-2 py-1 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100">
+                                        <span x-text="isFullscreen ? 'Keluar (Esc)' : 'Fullscreen'"></span>
+                                    </span>
+                                </button>
                             </div>
                         </div>
-                        <div x-show="!chartUnavailable" x-ref="chart" class="h-[320px] w-full p-2"></div>
-                        {{-- Replaces the chart only when the source genuinely has no
-                             OHLCV for the chosen timeframe. The chart library
-                             cannot plot an empty series, and silently rendering
-                             nothing would be indistinguishable from a bug — this
-                             states the reason instead. --}}
-                        <div
-                            x-show="chartUnavailable"
-                            x-cloak
-                            class="flex h-[320px] w-full flex-col items-center justify-center gap-1 p-6 text-center"
+                        {{-- The chart container stays in the layout at all times
+                             (lightweight-charts measures it on creation); the
+                             loading / failed / unsupported states are opaque
+                             overlays on top of it. "Tidak dapat dihubungi" is
+                             shown only after the candle endpoint has really
+                             failed — never while loading, and never for an
+                             asset that simply has no candle source. --}}
+                        <div 
+                            class="relative w-full transition-all"
+                            :class="isFullscreen ? 'h-[calc(100vh-64px)]' : 'h-[320px]'"
                         >
-                            <p class="text-sm font-semibold text-slate-700">
-                                Data candle tidak tersedia
-                            </p>
-                            <p class="max-w-sm text-xs text-slate-500">
-                                Sumber data OHLC tidak dapat dihubungi saat ini,
-                                jadi grafik tidak ditampilkan. Harga di panel
-                                trading tetap real dan berjalan normal.
-                            </p>
+                            <div x-ref="chart" class="h-full w-full p-2"></div>
+
+                            <div
+                                x-show="chartState === 'loading'"
+                                class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white text-center"
+                                role="status"
+                            >
+                                <svg class="h-6 w-6 animate-spin text-slate-400" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" class="opacity-25" /><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg>
+                                <p class="text-xs text-slate-500">Memuat grafik <span x-text="pair"></span> &middot; <span x-text="timeframe"></span>&hellip;</p>
+                            </div>
+
+                            <div
+                                x-show="chartState === 'error'"
+                                x-cloak
+                                class="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-white p-6 text-center"
+                                role="alert"
+                            >
+                                <p class="text-sm font-semibold text-slate-700">
+                                    Data candle tidak tersedia
+                                </p>
+                                <p class="max-w-sm text-xs text-slate-500" x-text="chartMessage"></p>
+                                <button
+                                    type="button"
+                                    @click="loadChart()"
+                                    class="mt-3 rounded-lg bg-[#06142F] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0b1f45]"
+                                >Coba lagi</button>
+                            </div>
+
+                            <div
+                                x-show="chartState === 'unsupported'"
+                                x-cloak
+                                class="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-white p-6 text-center"
+                            >
+                                <p class="text-sm font-semibold text-slate-700">
+                                    Grafik candle belum tersedia untuk <span x-text="pair"></span>
+                                </p>
+                                <p class="max-w-sm text-xs text-slate-500">
+                                    Aset ini tidak memiliki sumber data OHLC. Harga di
+                                    panel trading tetap real dan berjalan normal.
+                                </p>
+                            </div>
                         </div>
                     </div>
 
@@ -707,13 +796,13 @@
 <!-- Right column: payout process tracker, sticky -->
                 <div class="lg:col-span-4">
                     <div class="lg:sticky lg:top-20">
-                        @if ($pendingPayouts->isNotEmpty())
-                            <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                        @if ($pendingPayoutCount > 0)
+                            <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" data-pause-offscreen>
                                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
                                     <div class="flex items-center gap-2">
                                         <h3 class="text-sm font-semibold text-[#06142F]">Proses Kemenangan</h3>
                                         <span class="inline-flex min-w-[1.5rem] items-center justify-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold tabular-nums text-amber-700">
-                                            {{ $pendingPayouts->count() }}
+                                            {{ $pendingPayoutCount }}
                                         </span>
                                     </div>
                                     <button
@@ -736,7 +825,6 @@
                                     @foreach ($visiblePayouts as $trade)
                                         <li
                                             x-data="payoutTracker({{ $trade->id }}, @js($trade->payout_status), {{ (float) ($trade->payout_amount ?? 0) }})"
-                                            x-init="init()"
                                             x-show="visible"
                                             x-transition:enter="transition ease-out duration-300"
                                             x-transition:enter-start="opacity-0"
@@ -772,8 +860,8 @@
                                                         class="relative h-1 flex-1 overflow-hidden rounded-full transition-colors duration-500"
                                                         :class="status === 'pending' ? 'bg-amber-200 text-amber-500' : 'bg-red-300'"
                                                     >
-                                                        <span x-show="status === 'pending'" class="ft-line-flow absolute inset-0"></span>
-                                                        <span x-show="status === 'pending'" class="ft-dot-travel absolute inset-y-0 my-auto h-1 w-1 rounded-full bg-amber-600"></span>
+                                                        <span x-show="status === 'pending'" class="ft-line-flow absolute inset-y-0 left-0"></span>
+                                                        <span x-show="status === 'pending'" class="ft-dot-travel pointer-events-none absolute inset-0"><span class="absolute inset-y-0 left-0 my-auto h-1 w-1 rounded-full bg-amber-600"></span></span>
                                                     </span>
                                                     <span
                                                         class="h-1 flex-1 rounded-full transition-colors duration-500"
@@ -1196,7 +1284,7 @@
                     <div>
                         <h2 class="text-base font-bold text-[#06142F]">Semua Proses Kemenangan</h2>
                         <p class="mt-0.5 text-xs text-slate-500">
-                            {{ $pendingPayouts->count() }} kemenangan menunggu verifikasi admin.
+                            {{ $pendingPayoutCount }} kemenangan menunggu verifikasi admin.
                         </p>
                     </div>
                     <button type="button" x-on:click="$dispatch('close')" class="shrink-0 rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600">
@@ -1205,31 +1293,20 @@
                 </div>
 
                 <div class="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-                    <ul class="divide-y divide-slate-100">
-                        @foreach ($pendingPayouts as $trade)
-                            <li class="flex items-center gap-3 py-3">
-                                <span class="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600">WIN</span>
-
-                                <div class="min-w-0 flex-1">
-                                    <p class="truncate text-sm font-semibold text-[#06142F]">
-                                        {{ $trade->pair }}
-                                        <span class="font-mono text-[11px] font-normal text-slate-400">REF #{{ str_pad((string) $trade->id, 6, '0', STR_PAD_LEFT) }}</span>
-                                    </p>
-                                    <p class="mt-0.5 text-[11px] text-slate-400">
-                                        Menang {{ rtrim(rtrim(number_format($trade->amount, 2), '0'), '.') }} USDT
-                                        &middot; selesai {{ $trade->settled_at?->translatedFormat('d M H:i') ?? '-' }}
-                                    </p>
-                                </div>
-
-                                <div class="shrink-0 text-right">
-                                    <p class="font-mono text-sm font-bold tabular-nums text-emerald-600">
-                                        +{{ rtrim(rtrim(number_format((float) ($trade->payout_amount ?? 0), 2), '0'), '.') }}
-                                    </p>
-                                    <p class="mt-0.5 text-[11px] font-medium text-amber-600">Menunggu verifikasi</p>
-                                </div>
-                            </li>
-                        @endforeach
-                    </ul>
+                    <ul
+                        class="divide-y divide-slate-100"
+                        x-data="{ loaded: false, loading: false, failed: false, html: '' }"
+                        x-on:open-modal.window="
+                            if ($event.detail !== 'all-payouts' || loaded || loading) return;
+                            loading = true; failed = false;
+                            fetch(@js(route('fast-trading.payouts.pending')), { headers: { Accept: 'text/html' } })
+                                .then((r) => (r.ok ? r.text() : Promise.reject()))
+                                .then((t) => { html = t; loaded = true; })
+                                .catch(() => { failed = true; })
+                                .finally(() => { loading = false; });
+                        "
+                        x-html="loaded ? html : (loading ? '<li class=&quot;py-6 text-center text-xs text-slate-400&quot;>Memuat…</li>' : (failed ? '<li class=&quot;py-6 text-center text-xs text-slate-400&quot;>Gagal memuat daftar. Tutup lalu buka lagi untuk mencoba ulang.</li>' : ''))"
+                    ></ul>
                 </div>
 
                 <div class="border-t border-slate-100 px-6 py-4">
@@ -1316,22 +1393,25 @@
     window.formatPrice = formatPrice;
     window.formatAmount = formatAmount;
 
-    function fastTradingPanel({ prices, initialSymbol, initialCandles, binanceSymbols, balance, payoutMultipliers, indodaxPairMap, indodaxUsdtPair, smoothLive }) {
+    function fastTradingPanel({ prices, initialSymbol, candlesUrl, binanceSymbols, balance, payoutMultipliers, indodaxPairMap, indodaxUsdtPair, smoothLive }) {
         return {
+            // `prices` is the REAL market price and the single quote source for
+            // this page: the chart header, the trading panel AND the live last
+            // candle all read it, so the header number and the last candle can
+            // never disagree. No smoothing/sine/interpolation is applied to it.
             prices,
-            // `prices` is the REAL market price and the only value any
-            // settlement decision may use. `shownPrices` is a purely cosmetic
-            // eased copy that walks toward it 10x/second so a single real
-            // trade animates in over ~1s instead of snapping, which is what
-            // makes the chart look alive. It always converges exactly onto the
-            // real price and never overshoots or extrapolates, and nothing is
-            // submitted from it — the trade form posts only pair/side/duration/
-            // amount, and the server re-reads the real price itself.
-            shownPrices: { ...prices },
             indodaxPairMap,
             indodaxUsdtPair,
-            smoothLive: smoothLive || { enabled: false, amplitude: 0, periodMs: 6000, showBadge: false },
-            easingTimer: null,
+            // The server-side smooth_live_ticks option used to bend the shown
+            // price and the last candle with a sine wave. It is deliberately
+            // NOT applied on this page any more (prices stay real), so the
+            // "indikatif" badge that described it is forced off as well.
+            smoothLive: { ...(smoothLive || {}), enabled: false, showBadge: false },
+            // Shared live-candle controller (resources/js/live-candle.js).
+            liveCandle: null,
+            // Browser clock minus server clock (ms), from the candle
+            // response's Date header; used to bucket live ticks by server time.
+            serverClockOffsetMs: 0,
             symbol: initialSymbol || Object.keys(prices)[0] || '',
             side: 'up',
             duration: {{ array_key_first($durations) }},
@@ -1343,7 +1423,13 @@
             chart: null,
             series: null,
             lastCandle: null,
-            chartUnavailable: false,
+            candlesUrl,
+            // 'loading' | 'ready' | 'error' | 'unsupported'
+            chartState: 'loading',
+            chartMessage: '',
+            // Bumped per request so a slow response for a previous symbol or
+            // timeframe can never paint over the current selection.
+            chartRequestId: 0,
             // Real order book for the selected asset. Seeded server-side, then
             // refetched here whenever the symbol changes — the levels belong to
             // one market, so they must never survive a symbol switch.
@@ -1363,10 +1449,9 @@
             },
             orderBookLoaded: false,
             orderBookLoading: false,
-            orderBookTimer: null,
+            orderBookSub: null,
             // Ticks every second so the age label counts up between polls; the
             // poll itself only refetches every 2 seconds.
-            orderBookClock: null,
             /**
              * Per-price animation tokens, keyed `price -> counter`.
              *
@@ -1536,12 +1621,17 @@
                         : 'Keseimbangan antara pembelian dan penjualan cukup seimbang.';
 
                 return depth + (spread !== null && spread !== undefined
-                    ? ' Spread ' + this.formatPrice(spread) + '%.'
+                    ? ' Spread ' + formatPrice(spread) + '%.'
                     : '');
             },
 
             get currentPrice() {
-                return (this.shownPrices[this.symbol] || 0).toFixed(2);
+                // Sub-1 USDT assets (SHIB ~0.0000034) need more than 2 decimals,
+                // or the header and panel read "0.00".
+                const n = Number(this.prices[this.symbol]) || 0;
+                return n > 0 && n < 1
+                    ? n.toFixed(Math.min(10, Math.ceil(-Math.log10(n)) + 3))
+                    : n.toFixed(2);
             },
 
             get payoutMultiplier() {
@@ -1624,42 +1714,61 @@
                 };
 
                 safely('live polling', () => this.startLivePolling());
-                safely('Binance live trades', () => this.startLiveTrades());
+                safely('Coinbase live prices', () => this.startLiveTrades());
                 safely('Indodax live ticks', () => this.startIndodaxTicks());
-                safely('price easing', () => this.startPriceEasing());
+                safely('live candle', () => this.startLiveCandle());
                 // Seeded server-side already; this starts the live refresh.
                 safely('order book', () => this.startOrderBookPolling());
 
-                try {
-                    this.renderChart(initialCandles);
-                } catch (e) {
-                    console.error('Fast Trading chart failed to render:', e);
-                }
+                // Candles are fetched after first paint rather than rendered
+                // server-side, so a slow or unreachable upstream can only
+                // delay the chart, never the page.
+                safely('chart', () => this.loadChart());
             },
 
-            renderChart(candles) {
+            destroyChart() {
+                // Before chart removal: it unsubscribes from the time scale.
+                this.liveCandle?.dispose();
+                this.liveCandle = null;
+
                 if (this.chart) {
-                    this.chart.remove();
+                    // dispose() also drops the chart's theme listener (a plain
+                    // chart.remove() leaked one per symbol/timeframe switch).
+                    (this.chartHandle?.dispose ?? (() => this.chart.remove()))();
+                    this.chartHandle = null;
                     this.chart = null;
                     this.series = null;
                     this.lastCandle = null;
                 }
+            },
 
-                // An empty series means the source has no real OHLCV here.
+            renderChart(candles) {
+                this.destroyChart();
+
                 // renderCandleChart cannot plot nothing, and the old fallback
-                // invented candles in this exact spot — so show the reason
-                // rather than a fabricated chart.
+                // invented candles in this exact spot — never fabricate one.
                 if (!candles || candles.length === 0) {
-                    this.chartUnavailable = true;
+                    this.chartState = 'error';
                     return;
                 }
 
-                this.chartUnavailable = false;
-
-                const { chart, series } = window.renderCandleChart(this.$refs.chart, candles, 'dark');
+                const handle = window.renderCandleChart(this.$refs.chart, candles, 'dark');
+                const { chart, series } = handle;
+                this.chartHandle = handle;
                 this.chart = chart;
                 this.series = series;
                 this.lastCandle = candles[candles.length - 1];
+                // Absent only on a bundle built before live-candle.js existed;
+                // the chart then simply stays static instead of breaking.
+                this.liveCandle = window.createLiveCandle?.({
+                    chart,
+                    series,
+                    candles,
+                    timeframe: this.timeframe,
+                    host: this.$refs.chart,
+                    serverClockOffsetMs: this.serverClockOffsetMs,
+                }) ?? null;
+                this.liveCandle?.push(this.prices[this.symbol]);
             },
 
             loadChartForSymbol() {
@@ -1694,65 +1803,68 @@
             },
 
             startOrderBookPolling() {
-                if (this.orderBookTimer) clearInterval(this.orderBookTimer);
-                if (this.orderBookClock) clearInterval(this.orderBookClock);
+                // One subscription on the shared page poller (2s, paused while
+                // the tab is hidden, backs off on errors) instead of a private
+                // setInterval. Re-subscribing on symbol change drops the old
+                // market's feed. The old 1s "age clock" interval was a no-op
+                // (it ran an empty function) and is gone.
+                this.orderBookSub?.stop();
 
-                this.loadOrderBook();
-                this.orderBookTimer = setInterval(() => this.loadOrderBook(), 2000);
-                // Age label only; does no network work.
-                this.orderBookClock = setInterval(() => {}, 1000);
+                const symbol = this.symbol;
+
+                this.orderBookSub = window.livePoller.subscribe(
+                    `{{ url('/market') }}/${symbol}/order-book?limit=12`,
+                    (data) => this.applyOrderBook(symbol, data),
+                    { intervalMs: 2000, onError: () => this.orderBookFailed(symbol) },
+                );
             },
 
             loadOrderBook() {
-                const symbol = this.symbol;
+                this.orderBookSub?.refresh();
+            },
 
-                fetch(`{{ url('/market') }}/${symbol}/order-book?limit=12`, {
-                    headers: { Accept: 'application/json' },
-                    cache: 'no-store',
-                })
-                    .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
-                    .then((data) => {
-                        // Drop a response that arrived after the user switched
-                        // assets — otherwise BTC's ladder could land on top of
-                        // the ETH panel.
-                        if (!data || symbol !== this.symbol) return;
+            applyOrderBook(symbol, data) {
+                // Drop a response that arrived after the user switched
+                // assets — otherwise BTC's ladder could land on top of
+                // the ETH panel.
+                if (!data || symbol !== this.symbol) return;
 
-                        const previousSymbol = this.orderBook.symbol;
+                const previousSymbol = this.orderBook.symbol;
 
-                        this.orderBook = { ...this.orderBook, ...data.order_book };
+                this.orderBook = { ...this.orderBook, ...data.order_book };
 
-                        // Switching assets resets the baseline: without this,
-                        // ETH's first snapshot would be diffed against BTC's
-                        // prices and every level would look like a new order.
-                        if (previousSymbol !== this.orderBook.symbol) {
-                            this.bookPrevious = null;
-                            this.bookPulse = { bid: {}, ask: {} };
-                            this.bookTokens = { bid: {}, ask: {} };
-                            this.bookTape = [];
-                            this.orderBookLoaded = true;
-                            this.orderBookLoading = false;
+                // Switching assets resets the baseline: without this,
+                // ETH's first snapshot would be diffed against BTC's
+                // prices and every level would look like a new order.
+                if (previousSymbol !== this.orderBook.symbol) {
+                    this.bookPrevious = null;
+                    this.bookPulse = { bid: {}, ask: {} };
+                    this.bookTokens = { bid: {}, ask: {} };
+                    this.bookTape = [];
+                    this.orderBookLoaded = true;
+                    this.orderBookLoading = false;
 
-                            return;
-                        }
+                    return;
+                }
 
-                        this.trackBookChanges(data.order_book);
-                        this.orderBookLoaded = true;
-                        this.orderBookLoading = false;
-                    })
-                    .catch(() => {
-                        if (symbol !== this.symbol) return;
+                this.trackBookChanges(data.order_book);
+                this.orderBookLoaded = true;
+                this.orderBookLoading = false;
+            },
 
-                        // Keep whatever ladder is already on screen and label it
-                        // stale. Blanking it here would be the same bug the panel
-                        // originally had: one dropped request replaced real data
-                        // with an error message.
-                        this.orderBook = {
-                            ...this.orderBook,
-                            stale: this.orderBook.bids.length > 0 || this.orderBook.asks.length > 0,
-                        };
-                        this.orderBookLoaded = true;
-                        this.orderBookLoading = false;
-                    });
+            orderBookFailed(symbol) {
+                if (symbol !== this.symbol) return;
+
+                // Keep whatever ladder is already on screen and label it
+                // stale. Blanking it here would be the same bug the panel
+                // originally had: one dropped request replaced real data
+                // with an error message.
+                this.orderBook = {
+                    ...this.orderBook,
+                    stale: this.orderBook.bids.length > 0 || this.orderBook.asks.length > 0,
+                };
+                this.orderBookLoaded = true;
+                this.orderBookLoading = false;
             },
 
             setTimeframe(tf) {
@@ -1761,10 +1873,72 @@
             },
 
             loadChart() {
-                fetch(`{{ url('/market') }}/${this.symbol}/candles?tf=${this.timeframe}`, { headers: { Accept: 'application/json' } })
-                    .then((r) => (r.ok ? r.json() : null))
-                    .then((data) => data && this.renderChart(data.candles))
-                    .catch(() => {});
+                const symbol = this.symbol;
+                const timeframe = this.timeframe;
+                const requestId = ++this.chartRequestId;
+                const failed = (message) => {
+                    if (requestId !== this.chartRequestId) return;
+                    this.destroyChart();
+                    this.chartMessage = message;
+                    this.chartState = 'error';
+                };
+
+                // Never leave the previous asset's or timeframe's bars on screen
+                // under the new selection while the request is in flight.
+                this.destroyChart();
+
+                if (!symbol || !this.binanceSymbols.includes(symbol)) {
+                    this.chartState = 'unsupported';
+                    return;
+                }
+
+                if (this.timeframes.length === 0) {
+                    failed('Sumber data candle (Binance) dinonaktifkan di server, jadi grafik tidak ditampilkan. Harga di panel trading tetap real dan berjalan normal.');
+                    return;
+                }
+
+                this.chartState = 'loading';
+
+                const controller = typeof AbortController === 'function' ? new AbortController() : null;
+                const abortTimer = controller ? setTimeout(() => controller.abort(), 15000) : null;
+                // Timeframe is sent verbatim: '1m' (minute) and '1M' (month)
+                // must reach the server as distinct values.
+                const url = `${this.candlesUrl}/${encodeURIComponent(symbol)}?tf=${encodeURIComponent(timeframe)}`;
+
+                // The chart library is a lazily loaded chunk; download it in
+                // parallel with the candles instead of after them.
+                const library = window.loadCharts ? window.loadCharts() : Promise.resolve();
+
+                fetch(url, { headers: { Accept: 'application/json' }, signal: controller?.signal })
+                    .then((r) => {
+                        const serverDate = Date.parse(r.headers.get('Date') || '');
+                        if (Number.isFinite(serverDate)) this.serverClockOffsetMs = Date.now() - serverDate;
+                        return r.json().catch(() => null).then((data) => ({ ok: r.ok, data }));
+                    })
+                    .then((result) => library.then(() => result))
+                    .then(({ ok, data }) => {
+                        if (requestId !== this.chartRequestId) return;
+
+                        if (data?.status === 'unsupported') {
+                            this.chartState = 'unsupported';
+                            return;
+                        }
+
+                        if (!ok || !data || data.status !== 'ok' || !Array.isArray(data.candles) || data.candles.length === 0) {
+                            failed('Sumber data OHLC tidak dapat dihubungi saat ini, jadi grafik tidak ditampilkan. Harga di panel trading tetap real dan berjalan normal.');
+                            return;
+                        }
+
+                        try {
+                            this.renderChart(data.candles);
+                            this.chartState = 'ready';
+                        } catch (e) {
+                            console.error('Fast Trading chart failed to render:', e);
+                            failed('Grafik gagal digambar di browser. Muat ulang halaman atau coba lagi.');
+                        }
+                    })
+                    .catch(() => failed('Sumber data OHLC tidak dapat dihubungi saat ini, jadi grafik tidak ditampilkan. Harga di panel trading tetap real dan berjalan normal.'))
+                    .finally(() => abortTimer && clearTimeout(abortTimer));
             },
 
             startLivePolling() {
@@ -1774,103 +1948,20 @@
                         updated[q.symbol] = q.price;
                     });
                     this.prices = updated;
-                }, @json($livePollIntervalMs));
+                }, @json($livePollIntervalMs), { hiddenIntervalMs: null }); // market data: paused while the tab is hidden
             },
 
-            // Drives the displayed price every 100ms. This is the ONLY writer
-            // of shownPrices and lastCandle — every price source (REST poll,
-            // Binance WebSocket, Indodax WebSocket) only writes `prices`, so
-            // there is a single place where display values are produced.
-            //
-            // Target = real price nudged by a bounded sine wave. The wave is a
-            // pure function of wall-clock time, so it cannot accumulate drift
-            // and passes back through exactly `real` once per period. That is
-            // what keeps the chart moving on every frame while staying anchored
-            // to the real quote, instead of drifting off on its own.
-            startPriceEasing() {
-                if (this.easingTimer) clearInterval(this.easingTimer);
-
-                const smooth = this.smoothLive || {};
-                const amplitude = smooth.enabled
-                    ? Number(smooth.amplitude) || 0
-                    : 0;
-                const period = Math.max(500, Number(smooth.periodMs) || 6000);
-
-                this.easingTimer = setInterval(() => {
-                    const wave = amplitude
-                        ? Math.sin((Date.now() / period) * 2 * Math.PI) * amplitude
-                        : 0;
-                    const next = { ...this.shownPrices };
-                    let changed = false;
-
-                    Object.keys(this.prices).forEach((symbol) => {
-                        const real = this.prices[symbol];
-
-                        if (!real) return;
-
-                        const target = real * (1 + wave);
-
-                        // Smoothing off => the displayed price must BE the real
-                        // price. Interpolating here would leave the quote in the
-                        // UI permanently trailing the real one, which reads as
-                        // "the site is showing me stale data" and can disagree
-                        // with the entry price the server actually records.
-                        if (!amplitude) {
-                            if (next[symbol] !== target) {
-                                next[symbol] = target;
-                                changed = true;
-                            }
-
-                            return;
-                        }
-
-                        const current = next[symbol];
-
-                        if (!current) {
-                            next[symbol] = target;
-                            changed = true;
-                            return;
-                        }
-
-                        // A large real jump (fresh trade, or a corrected
-                        // cross-rate) should land promptly rather than crawl,
-                        // so it is not treated like ordinary wave drift.
-                        if (Math.abs(target - current) > target * 0.02) {
-                            next[symbol] = current + (target - current) * 0.5;
-                            changed = true;
-                            return;
-                        }
-
-                        const eased = current + (target - current) * 0.35;
-
-                        next[symbol] =
-                            Math.abs(eased - target) / target < 1e-9
-                                ? target
-                                : eased;
-                        changed = true;
-                    });
-
-                    if (!changed) return;
-
-                    this.shownPrices = next;
-
-                    if (this.series && this.lastCandle) {
-                        const price = next[this.symbol];
-
-                        if (price) {
-                            this.lastCandle = window.updateLastCandle(
-                                this.series,
-                                this.lastCandle,
-                                price,
-                            );
-                        }
-                    }
-                }, 100);
+            // Live last candle. Every price source (REST poll, Binance WS,
+            // Indodax WS) writes only `prices`; the same real value that
+            // currentPrice shows is pushed to the shared live-candle module,
+            // which throttles renders and owns the cosmetic pulse.
+            startLiveCandle() {
+                this.$watch('prices', () => this.liveCandle?.push(this.prices[this.symbol]));
             },
 
             // Direct Indodax WebSocket: delivers a real trade in well under a
             // second instead of waiting for the REST poll. Deliberately writes
-            // only to `prices` — the easing loop owns what gets displayed.
+            // only to `prices` — startLiveCandle() pushes it onto the chart.
             startIndodaxTicks() {
                 // Explicit guard: this helper lives in app.js, so it is absent
                 // whenever the bundle is older than that function. Bail quietly
@@ -1900,8 +1991,27 @@
             },
 
             startLiveTrades() {
-                window.startLiveTrades(this.binanceSymbols, (symbol, price) => {
-                    this.prices = { ...this.prices, [symbol]: price };
+                // The shared Coinbase ticker socket can push several updates a
+                // second for BTC, and each assignment to `prices` re-runs every Alpine
+                // effect reading it. Keep only the latest price per symbol and
+                // apply them once per animation frame (at most ~60/s, and not
+                // at all while the tab is hidden: rAF pauses there).
+                let pending = null;
+                let frame = 0;
+
+                if (typeof window.startLivePrices !== 'function') return;
+
+                window.startLivePrices(Object.keys(this.prices), (symbol, price) => {
+                    (pending ??= {})[symbol] = price;
+
+                    if (frame) return;
+
+                    frame = requestAnimationFrame(() => {
+                        frame = 0;
+                        const batch = pending;
+                        pending = null;
+                        if (batch) this.prices = { ...this.prices, ...batch };
+                    });
                 });
             },
 
@@ -1912,13 +2022,74 @@
         };
     }
 
+    /**
+     * One batched status poll for every payout card and expired countdown on
+     * the page (GET /fast-trading/statuses?ids=...), on the shared page poller.
+     *
+     * Previously each card ran its own 2s setInterval — and because the cards
+     * also had x-init="init()" on top of Alpine's automatic init(), each card
+     * ran TWO. With 3 visible cards that measured 180 requests/min, forever,
+     * even in a background tab. Now: one request every 5s while any payout is
+     * pending (2s while a position is waiting to settle), paused when the tab
+     * is hidden, and each card unsubscribes as soon as its status is final.
+     */
+    const fastTradeStatusHub = (() => {
+        const subs = new Map(); // tradeId -> Set<{ fn, fast }>
+        let handle = null;
+        let currentKey = '';
+
+        function sync() {
+            const ids = [...subs.keys()].sort((x, y) => x - y);
+            const fast = [...subs.values()].some((set) => [...set].some((s) => s.fast));
+            const key = ids.length ? `${ids.join(',')}|${fast ? 'fast' : 'slow'}` : '';
+
+            if (key === currentKey) return;
+            currentKey = key;
+
+            handle?.stop();
+            handle = null;
+
+            if (!ids.length) return;
+
+            handle = window.livePoller.subscribe(
+                `{{ route('fast-trading.statuses') }}?ids=${ids.join(',')}`,
+                (data) => {
+                    for (const [id, set] of [...subs]) {
+                        const trade = data?.trades?.[id];
+                        if (trade) [...set].forEach((s) => s.fn(trade));
+                    }
+                },
+                { intervalMs: fast ? 2000 : 5000 },
+            );
+        }
+
+        return {
+            watch(tradeId, fn, { fast = false } = {}) {
+                const id = Number(tradeId);
+                const entry = { fn, fast };
+
+                if (!subs.has(id)) subs.set(id, new Set());
+                subs.get(id).add(entry);
+                sync();
+
+                return () => {
+                    const set = subs.get(id);
+                    if (!set) return;
+                    set.delete(entry);
+                    if (set.size === 0) subs.delete(id);
+                    sync();
+                };
+            },
+        };
+    })();
+
     function payoutTracker(tradeId, initialStatus, initialAmount) {
         return {
             status: initialStatus,
             amount: initialAmount,
             justPopped: false,
             visible: false,
-            timer: null,
+            unwatch: null,
 
             get statusText() {
                 if (this.status === 'pending') return 'Memproses hasil kemenangan...';
@@ -1926,33 +2097,35 @@
                 return 'Dana telah masuk wallet';
             },
 
+            // Called once by Alpine (no x-init on the element — that ran it twice).
             init() {
                 requestAnimationFrame(() => { this.visible = true; });
 
                 if (this.status === 'pending') {
-                    this.timer = setInterval(() => this.poll(), 2000);
+                    this.unwatch = fastTradeStatusHub.watch(tradeId, (data) => this.apply(data));
                 }
             },
 
-            poll() {
-                fetch(`{{ url('/fast-trading') }}/${tradeId}/status`, { headers: { Accept: 'application/json' } })
-                    .then((r) => (r.ok ? r.json() : null))
-                    .then((data) => {
-                        if (!data || data.payout_status === 'pending') return;
+            destroy() {
+                this.unwatch?.();
+                this.unwatch = null;
+            },
 
-                        clearInterval(this.timer);
-                        this.status = data.payout_status;
-                        this.amount = data.payout_amount;
+            apply(data) {
+                if (!data || data.payout_status === 'pending') return;
 
-                        if (data.payout_status === 'completed') {
-                            // Long enough for the row flash (1.6s) and the dot
-                            // pop to finish, rather than cutting them off
-                            // halfway and looking like a glitch.
-                            this.justPopped = true;
-                            setTimeout(() => { this.justPopped = false; }, 1700);
-                        }
-                    })
-                    .catch(() => {});
+                // Final status: stop polling for this card.
+                this.destroy();
+                this.status = data.payout_status;
+                this.amount = data.payout_amount;
+
+                if (data.payout_status === 'completed') {
+                    // Long enough for the row flash (1.6s) and the dot
+                    // pop to finish, rather than cutting them off
+                    // halfway and looking like a glitch.
+                    this.justPopped = true;
+                    setTimeout(() => { this.justPopped = false; }, 1700);
+                }
             },
         };
     }
@@ -1970,12 +2143,21 @@
 function countdown(expiresAt, tradeId) {
     return {
         remaining: '--:--',
-        timer: null,
-        poller: null,
+        stopClock: null,
+        unwatch: null,
 
         start() {
             this.tick();
-            this.timer = setInterval(() => this.tick(), 1000);
+            // Shared 1s clock (one timer for every countdown on the page,
+            // paused with the tab) instead of a setInterval per position.
+            if (!this.unwatch) this.stopClock = window.sharedClock.subscribe(() => this.tick());
+        },
+
+        destroy() {
+            this.stopClock?.();
+            this.stopClock = null;
+            this.unwatch?.();
+            this.unwatch = null;
         },
 
         tick() {
@@ -1998,45 +2180,35 @@ function countdown(expiresAt, tradeId) {
                 return;
             }
 
-            clearInterval(this.timer);
+            this.stopClock?.();
+            this.stopClock = null;
             this.waitForSettlement();
         },
 
         waitForSettlement() {
-            let waited = 0;
+            if (this.unwatch) return;
+
+            const startedAt = Date.now();
 
             this.remaining = 'Menyelesaikan...';
 
-            this.poller = setInterval(async () => {
-                waited += 2;
+            // Polled only after expires_at, every 2s via the batched hub, and
+            // stopped (page reload) once the server reports it settled.
+            this.unwatch = fastTradeStatusHub.watch(tradeId, (data) => {
+                if (data.status === 'settled') {
+                    this.destroy();
+                    window.location.reload();
 
-                try {
-                    const response = await fetch(
-                        `{{ url('/fast-trading') }}/${tradeId}/status`,
-                        { headers: { Accept: 'application/json' } },
-                    );
-
-                    if (response.ok) {
-                        const data = await response.json();
-
-                        if (data.status === 'settled') {
-                            clearInterval(this.poller);
-                            window.location.reload();
-
-                            return;
-                        }
-                    }
-                } catch (e) {
-                    // Network hiccup: keep waiting rather than reload-looping.
+                    return;
                 }
 
                 // Still open. Settlement is being deferred, which means the
                 // exchange price is unreadable right now — say so instead of
                 // spinning silently.
-                if (waited >= 4) {
+                if (Date.now() - startedAt >= 4000) {
                     this.remaining = 'Menunggu data pasar';
                 }
-            }, 2000);
+            }, { fast: true });
         },
     };
 }

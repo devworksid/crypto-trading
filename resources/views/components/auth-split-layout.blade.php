@@ -20,12 +20,14 @@
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet" />
 
+        <!-- Guest pages need no realtime: stops Echo from opening a Reverb socket (see resources/js/echo.js). -->
+        <script>window.__REALTIME_DISABLED__ = true;</script>
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="font-sans text-slate-900 antialiased">
         <div class="flex min-h-screen items-center justify-center bg-[#F8FAFC] px-4 py-3 min-[390px]:px-5 min-[430px]:px-6 sm:px-6 sm:py-6 md:px-6 md:py-6 lg:px-8 lg:py-8 xl:px-10 2xl:px-12">
-            <div class="relative w-full max-w-[1800px] overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10 md:grid md:grid-cols-2 md:auto-rows-min lg:grid-cols-[44%_56%]">
+            <div class="relative w-full max-w-[1800px] overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10 md:grid md:grid-cols-2 md:items-stretch lg:grid-cols-[44%_56%]">
 
                 {{-- Login / register are the first authenticated surface, so the
                      theme choice is offered here rather than only inside the
@@ -39,7 +41,7 @@
                 </div>
 
                 {{-- Left: Authentication --}}
-                <div class="bg-white px-5 py-6 sm:px-10 sm:py-10 md:px-8 md:py-7 lg:px-10 lg:py-8 xl:px-14 xl:py-10 md:self-start">
+                <div class="bg-white px-5 py-6 sm:px-10 sm:py-10 md:px-8 md:py-7 lg:px-10 lg:py-8 xl:px-14 xl:py-10">
                     <div class="mx-auto w-full max-w-sm md:max-w-none lg:max-w-sm">
                         <div class="mb-4 sm:mb-5 md:mb-5 lg:mb-4 flex justify-center md:justify-start">
                             <x-app-logo :dark="false" />
@@ -58,8 +60,12 @@
                     </div>
                 </div>
 
-                {{-- Right: Trading / Promotional panel --}}
-                <div class="relative hidden overflow-hidden bg-[#020817] px-10 py-8 md:block md:self-start lg:px-14 lg:py-10 xl:py-12">
+                {{-- Right: Trading / Promotional panel. Stretches to the full
+                     card height (grid items-stretch) so a longer form on the
+                     left never leaves a white strip below it; content is
+                     centred vertically. Hidden below md, where the form
+                     stacks alone. --}}
+                <div class="relative hidden overflow-hidden bg-[#020817] px-10 py-8 md:flex md:flex-col md:justify-center lg:px-14 lg:py-10 xl:py-12">
                     {{-- Decorative grid pattern --}}
                     <div
                         class="pointer-events-none absolute inset-0 opacity-[0.06]"

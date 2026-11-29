@@ -22,12 +22,28 @@
    (sidebar badge, topbar bell) and the user layout (floating chat button),
    so they live here once instead of duplicated inline <style> blocks. */
 @keyframes bell-ring {
-    0%, 100% { transform: rotate(0deg); }
-    10%, 30% { transform: rotate(-14deg); }
-    20%, 40% { transform: rotate(12deg); }
-    50% { transform: rotate(-8deg); }
-    60% { transform: rotate(6deg); }
-    70%, 80% { transform: rotate(-2deg); }
+    0%,
+    100% {
+        transform: rotate(0deg);
+    }
+    10%,
+    30% {
+        transform: rotate(-14deg);
+    }
+    20%,
+    40% {
+        transform: rotate(12deg);
+    }
+    50% {
+        transform: rotate(-8deg);
+    }
+    60% {
+        transform: rotate(6deg);
+    }
+    70%,
+    80% {
+        transform: rotate(-2deg);
+    }
 }
 .bell-ring-anim {
     animation: bell-ring 0.6s ease-in-out;
@@ -35,8 +51,12 @@
 }
 
 @keyframes toast-countdown {
-    from { width: 100%; }
-    to { width: 0%; }
+    from {
+        width: 100%;
+    }
+    to {
+        width: 0%;
+    }
 }
 .ft-toast-countdown {
     animation: toast-countdown 6s linear forwards;
@@ -47,8 +67,15 @@
    only plays the instant a message arrives. This one keeps going for as
    long as there's anything unread. */
 @keyframes notif-glow-pulse {
-    0%, 100% { opacity: 0.45; transform: scale(0.9); }
-    50% { opacity: 0.9; transform: scale(1.25); }
+    0%,
+    100% {
+        opacity: 0.45;
+        transform: scale(0.9);
+    }
+    50% {
+        opacity: 0.9;
+        transform: scale(1.25);
+    }
 }
 .notif-glow-pulse {
     animation: notif-glow-pulse 1.8s ease-in-out infinite;
@@ -59,8 +86,13 @@
    behind it. Used everywhere an unread count shows: sidebar, bell, and
    the user-side floating chat button. */
 @keyframes notif-badge-glow {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
-    50% { box-shadow: 0 0 10px 4px rgba(239, 68, 68, 0.7); }
+    0%,
+    100% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55);
+    }
+    50% {
+        box-shadow: 0 0 10px 4px rgba(239, 68, 68, 0.7);
+    }
 }
 .notif-badge-glow {
     animation: notif-badge-glow 1.6s ease-in-out infinite;
@@ -70,8 +102,13 @@
    .notif-glow-pulse behind it for the halo) so "Waspada Penipuan" reads as
    an active alert instead of static text easy to skim past. */
 @keyframes warning-icon-pulse {
-    0%, 100% { transform: scale(1); }
-    50% { transform: scale(1.18); }
+    0%,
+    100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.18);
+    }
 }
 .warning-icon-pulse {
     animation: warning-icon-pulse 1.6s ease-in-out infinite;
@@ -80,25 +117,41 @@
 /* Withdrawal result popup: card pops in, icon bounces, then the success
    checkmark draws itself / the error cross shakes. */
 @keyframes modal-pop-in {
-    0% { opacity: 0; transform: scale(0.85) translateY(10px); }
-    100% { opacity: 1; transform: scale(1) translateY(0); }
+    0% {
+        opacity: 0;
+        transform: scale(0.85) translateY(10px);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
 }
 .modal-pop-in {
     animation: modal-pop-in 0.25s ease-out both;
 }
 
 @keyframes icon-pop {
-    0% { transform: scale(0); }
-    60% { transform: scale(1.18); }
-    100% { transform: scale(1); }
+    0% {
+        transform: scale(0);
+    }
+    60% {
+        transform: scale(1.18);
+    }
+    100% {
+        transform: scale(1);
+    }
 }
 .icon-pop {
     animation: icon-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 @keyframes check-draw {
-    from { stroke-dashoffset: 48; }
-    to { stroke-dashoffset: 0; }
+    from {
+        stroke-dashoffset: 48;
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
 }
 .check-draw {
     stroke-dasharray: 48;
@@ -107,8 +160,12 @@
 }
 
 @keyframes cross-draw {
-    from { stroke-dashoffset: 40; }
-    to { stroke-dashoffset: 0; }
+    from {
+        stroke-dashoffset: 40;
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
 }
 .cross-draw {
     stroke-dasharray: 40;
@@ -117,9 +174,19 @@
 }
 
 @keyframes shake-x {
-    0%, 100% { transform: translateX(0); }
-    15%, 55%, 90% { transform: translateX(-6px); }
-    35%, 70% { transform: translateX(6px); }
+    0%,
+    100% {
+        transform: translateX(0);
+    }
+    15%,
+    55%,
+    90% {
+        transform: translateX(-6px);
+    }
+    35%,
+    70% {
+        transform: translateX(6px);
+    }
 }
 .shake-x {
     animation: shake-x 0.55s ease-in-out 0.35s both;
@@ -173,12 +240,471 @@
     .sidebar-root.sidebar-minimized .profile-card,
     html.sidebar-collapsed .sidebar-root .profile-card {
         justify-content: center;
-        padding-left: 0.5rem;
-        padding-right: 0.5rem;
+        padding: 0.75rem;
+        background-color: transparent;
+        gap: 0;
+        transition: all 0.2s ease;
     }
+
+    /* Hover effect on collapsed profile card */
+    .sidebar-root.sidebar-minimized .profile-card:hover,
+    html.sidebar-collapsed .sidebar-root .profile-card:hover {
+        background-color: rgba(255, 255, 255, 0.05);
+        transform: scale(1.05);
+    }
+
+    .sidebar-root.sidebar-minimized .profile-card > span:last-child,
+    html.sidebar-collapsed .sidebar-root .profile-card > span:last-child {
+        display: none;
+    }
+
+    /* Ensure profile image/avatar stays centered */
+    .sidebar-root.sidebar-minimized .profile-card > img,
+    .sidebar-root.sidebar-minimized .profile-card > span:first-child,
+    html.sidebar-collapsed .sidebar-root .profile-card > img,
+    html.sidebar-collapsed .sidebar-root .profile-card > span:first-child {
+        margin: 0 auto;
+        transition: all 0.2s ease;
+    }
+
     .sidebar-root.sidebar-minimized .logout-btn,
     html.sidebar-collapsed .sidebar-root .logout-btn {
         justify-content: center;
         gap: 0;
+        padding: 0.75rem;
+        transition: all 0.2s ease;
+    }
+
+    /* Enhanced hover effect on collapsed logout button */
+    .sidebar-root.sidebar-minimized .logout-btn:hover,
+    html.sidebar-collapsed .sidebar-root .logout-btn:hover {
+        transform: scale(1.05);
+    }
+
+    .sidebar-root.sidebar-minimized .logout-btn .logout-label,
+    html.sidebar-collapsed .sidebar-root .logout-btn .logout-label {
+        display: none;
+    }
+
+    /* Ensure logout icon stays centered */
+    .sidebar-root.sidebar-minimized .logout-btn > svg,
+    html.sidebar-collapsed .sidebar-root .logout-btn > svg {
+        margin: 0 auto;
+    }
+
+    /* Footer spacing when collapsed */
+    .sidebar-root.sidebar-minimized > div:last-child,
+    html.sidebar-collapsed .sidebar-root > div:last-child {
+        padding-left: 0.75rem;
+        padding-right: 0.75rem;
+    }
+}
+
+/* Paired with the IntersectionObserver in resources/js/app.js: animations in
+   a [data-pause-offscreen] region stop while it is out of view. */
+[data-offscreen],
+[data-offscreen] * {
+    animation-play-state: paused !important;
+}
+
+/* Cosmetic "live" dot on a candlestick chart's last price (see
+   resources/js/live-candle.js). DOM overlay only; never touches price data. 
+   Enhanced with REALISTIC HEARTBEAT pulsing effect for maximum visibility. */
+.lc-live-pulse {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    z-index: 3;
+    pointer-events: none;
+    color: #2563eb;
+    filter: drop-shadow(0 0 6px currentColor) drop-shadow(0 0 12px currentColor);
+}
+
+.lc-live-pulse::before,
+.lc-live-pulse::after {
+    content: "";
+    position: absolute;
+    left: -8px;
+    top: -8px;
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    background: currentColor;
+}
+
+.lc-live-pulse::before {
+    box-shadow:
+        0 0 12px currentColor,
+        0 0 24px currentColor,
+        0 0 32px currentColor;
+    animation: lc-live-pulse-core 1.2s ease-in-out infinite;
+}
+
+.lc-live-pulse::after {
+    opacity: 0.8;
+    animation: lc-live-pulse-heartbeat 1.2s ease-in-out infinite;
+    will-change: transform, opacity;
+}
+
+.lc-live-pulse.is-paused::before,
+.lc-live-pulse.is-paused::after {
+    animation-play-state: paused;
+}
+
+/* REALISTIC Heartbeat-style animation - mimics actual heart rhythm: lub-dub pattern */
+@keyframes lc-live-pulse-heartbeat {
+    0% {
+        transform: scale(1);
+        opacity: 0.8;
+    }
+    /* First beat (lub) */
+    8% {
+        transform: scale(2);
+        opacity: 0.6;
+    }
+    16% {
+        transform: scale(1.2);
+        opacity: 0.75;
+    }
+    /* Second beat (dub) */
+    24% {
+        transform: scale(2.8);
+        opacity: 0.4;
+    }
+    32% {
+        transform: scale(1.5);
+        opacity: 0.7;
+    }
+    /* Rest period */
+    40% {
+        transform: scale(3.5);
+        opacity: 0.2;
+    }
+    100% {
+        transform: scale(4.5);
+        opacity: 0;
+    }
+}
+
+/* Core dot pulse - synchronized heartbeat rhythm */
+@keyframes lc-live-pulse-core {
+    0% {
+        transform: scale(1);
+        opacity: 1;
+    }
+    /* First beat */
+    8% {
+        transform: scale(1.3);
+        opacity: 1;
+    }
+    16% {
+        transform: scale(1.05);
+        opacity: 0.95;
+    }
+    /* Second beat */
+    24% {
+        transform: scale(1.4);
+        opacity: 1;
+    }
+    32% {
+        transform: scale(1.1);
+        opacity: 0.9;
+    }
+    /* Rest */
+    50% {
+        transform: scale(1);
+        opacity: 0.85;
+    }
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lc-live-pulse::after,
+    .lc-live-pulse::before {
+        animation: none;
+        opacity: 1;
+    }
+    .lc-live-pulse {
+        filter: none;
+    }
+}
+
+/* Price change flash indicator - flashes the entire candle body area */
+.lc-price-flash {
+    position: absolute;
+    pointer-events: none;
+    z-index: 2;
+    border-radius: 4px;
+    border: 2px solid transparent;
+    opacity: 0;
+    transition: opacity 0.1s ease-out;
+}
+
+.lc-candle-flash {
+    animation: lc-candle-flash 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes lc-candle-flash {
+    0% {
+        opacity: 0;
+        transform: scale(0.95);
+        box-shadow: 0 0 0px currentColor;
+    }
+    25% {
+        opacity: 0.6;
+        transform: scale(1.08);
+        box-shadow:
+            0 0 20px currentColor,
+            0 0 40px currentColor;
+    }
+    50% {
+        opacity: 0.4;
+        transform: scale(1.03);
+        box-shadow:
+            0 0 15px currentColor,
+            0 0 30px currentColor;
+    }
+    75% {
+        opacity: 0.2;
+        transform: scale(1.05);
+        box-shadow:
+            0 0 10px currentColor,
+            0 0 20px currentColor;
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1);
+        box-shadow: 0 0 0px currentColor;
+    }
+}
+
+/* Enhanced pulse flash for stronger heartbeat effect */
+.lc-pulse-flash {
+    animation: lc-extra-pulse 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes lc-extra-pulse {
+    0% {
+        transform: scale(1);
+        filter: drop-shadow(0 0 6px currentColor)
+            drop-shadow(0 0 12px currentColor);
+    }
+    50% {
+        transform: scale(1.4);
+        filter: drop-shadow(0 0 16px currentColor)
+            drop-shadow(0 0 32px currentColor)
+            drop-shadow(0 0 48px currentColor);
+    }
+    100% {
+        transform: scale(1);
+        filter: drop-shadow(0 0 6px currentColor)
+            drop-shadow(0 0 12px currentColor);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lc-price-flash,
+    .lc-candle-flash,
+    .lc-pulse-flash {
+        animation: none !important;
+    }
+}
+
+/* ============================================================================
+   FULLSCREEN CHART MODE
+   Smooth transitions and enhanced viewing experience for chart fullscreen.
+   ============================================================================ */
+
+/* Fullscreen container backdrop */
+[x-data*="chartFullscreen"] {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Fullscreen backdrop overlay - Pure dark like TradingView */
+[x-data*="chartFullscreen"].fixed {
+    background: #0a0e1a !important;
+    animation: fullscreen-fade-in 0.3s ease-out;
+}
+
+@keyframes fullscreen-fade-in {
+    from {
+        opacity: 0;
+        transform: scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+/* Enhanced chart in fullscreen */
+[x-data*="chartFullscreen"].fixed .h-full {
+    animation: chart-expand 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes chart-expand {
+    from {
+        opacity: 0.8;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Fullscreen button hover effect */
+button[title*="Fullscreen"] {
+    position: relative;
+    overflow: hidden;
+}
+
+button[title*="Fullscreen"]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+        circle,
+        rgba(59, 130, 246, 0.2) 0%,
+        transparent 70%
+    );
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+button[title*="Fullscreen"]:hover::before {
+    opacity: 1;
+    animation: button-ripple 0.6s ease-out;
+}
+
+@keyframes button-ripple {
+    from {
+        transform: scale(0);
+        opacity: 1;
+    }
+    to {
+        transform: scale(1.5);
+        opacity: 0;
+    }
+}
+
+/* Fullscreen header enhancement - Dark professional theme */
+[x-data*="chartFullscreen"].fixed .border-b {
+    background: rgba(20, 25, 35, 0.95) !important;
+    backdrop-filter: blur(10px);
+    border-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+[x-data*="chartFullscreen"].fixed h3,
+[x-data*="chartFullscreen"].fixed span,
+[x-data*="chartFullscreen"].fixed p {
+    color: #e5e7eb !important;
+}
+
+[x-data*="chartFullscreen"].fixed .text-blue-600 {
+    color: #60a5fa !important;
+}
+
+[x-data*="chartFullscreen"].fixed button {
+    background-color: rgba(30, 35, 45, 0.8) !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    color: #d1d5db !important;
+}
+
+[x-data*="chartFullscreen"].fixed button:hover {
+    background-color: rgba(40, 45, 60, 0.9) !important;
+    border-color: rgba(59, 130, 246, 0.4) !important;
+}
+
+[x-data*="chartFullscreen"].fixed button.bg-white,
+[x-data*="chartFullscreen"].fixed button[class*="bg-white"] {
+    background-color: rgba(59, 130, 246, 0.15) !important;
+    color: #60a5fa !important;
+    border-color: rgba(59, 130, 246, 0.3) !important;
+}
+
+/* Chart container background in fullscreen - Pure dark */
+[x-data*="chartFullscreen"].fixed .bg-gradient-to-br,
+[x-data*="chartFullscreen"].fixed > div:last-child {
+    background: #0a0e1a !important;
+}
+
+/* Enhanced heartbeat pulse in fullscreen */
+[x-data*="chartFullscreen"].fixed .lc-live-pulse {
+    filter: drop-shadow(0 0 8px currentColor) drop-shadow(0 0 16px currentColor)
+        drop-shadow(0 0 24px currentColor);
+}
+
+[x-data*="chartFullscreen"].fixed .lc-live-pulse::before {
+    width: 20px;
+    height: 20px;
+    left: -10px;
+    top: -10px;
+}
+
+[x-data*="chartFullscreen"].fixed .lc-live-pulse::after {
+    width: 20px;
+    height: 20px;
+    left: -10px;
+    top: -10px;
+}
+
+/* Smooth height transition for chart container */
+.relative.w-full.transition-all {
+    transition: height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Focus state for fullscreen button */
+button[title*="Fullscreen"]:focus {
+    outline: 2px solid rgba(59, 130, 246, 0.5);
+    outline-offset: 2px;
+}
+
+/* Loading state in fullscreen - Dark theme */
+[x-data*="chartFullscreen"].fixed [role="status"],
+[x-data*="chartFullscreen"].fixed [role="alert"] {
+    background: rgba(10, 14, 26, 0.95) !important;
+    backdrop-filter: blur(10px);
+    color: #e5e7eb !important;
+}
+
+/* Dark mode specific enhancements for fullscreen */
+@media (prefers-color-scheme: dark) {
+    [x-data*="chartFullscreen"].fixed {
+        background: #0a0e1a !important;
+    }
+}
+
+/* Accessibility: reduce motion for fullscreen transitions */
+@media (prefers-reduced-motion: reduce) {
+    [x-data*="chartFullscreen"],
+    [x-data*="chartFullscreen"] * {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* Mobile fullscreen optimizations */
+@media (max-width: 768px) {
+    [x-data*="chartFullscreen"].fixed {
+        padding: env(safe-area-inset-top) env(safe-area-inset-right)
+            env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    [x-data*="chartFullscreen"].fixed .px-5 {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+}
+
+/* Dark mode specific enhancements for fullscreen */
+@media (prefers-color-scheme: dark) {
+    [x-data*="chartFullscreen"].fixed {
+        background: linear-gradient(135deg, #020617 0%, #0f172a 100%);
     }
 }

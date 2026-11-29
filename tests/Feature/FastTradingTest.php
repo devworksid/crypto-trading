@@ -471,10 +471,41 @@ public function test_only_a_few_pending_payout_cards_render_inline(): void
     // 5 wins x 180 payout each.
     $response->assertSee('+900 USDT');
 
-    // Nothing is hidden: the modal lists every pending payout, oldest included.
+    // The page itself no longer carries the full list (it is loaded when the
+    // modal opens), so only the 3 inline rows' references are in the HTML…
+    $this->assertSame(3, preg_match_all('/REF #\d{6}/', $response->getContent()));
+
+    // …but nothing is hidden: the modal's endpoint lists every pending
+    // payout, oldest included.
+    $modal = $this->actingAs($user)->get('/fast-trading/payouts/pending')->assertOk();
+
     foreach (range(1, 5) as $n) {
-        $response->assertSee('REF #'.str_pad((string) $n, 6, '0', STR_PAD_LEFT));
+        $modal->assertSee('REF #'.str_pad((string) $n, 6, '0', STR_PAD_LEFT));
     }
+}
+
+public function test_batched_status_endpoint_returns_only_own_trades(): void
+{
+    $user = User::factory()->create(['role' => 'user']);
+    $other = User::factory()->create(['role' => 'user']);
+
+    $mine = FastTrade::create([
+        'user_id' => $user->id, 'pair' => 'BTC/USDT', 'side' => 'up', 'amount' => '100',
+        'entry_price' => '60000', 'duration_seconds' => 60, 'payout_multiplier' => '1.8',
+        'status' => 'active', 'expires_at' => now()->addMinute(),
+    ]);
+    $theirs = FastTrade::create([
+        'user_id' => $other->id, 'pair' => 'BTC/USDT', 'side' => 'up', 'amount' => '100',
+        'entry_price' => '60000', 'duration_seconds' => 60, 'payout_multiplier' => '1.8',
+        'status' => 'active', 'expires_at' => now()->addMinute(),
+    ]);
+
+    $response = $this->actingAs($user)
+        ->getJson("/fast-trading/statuses?ids={$mine->id},{$theirs->id},abc")
+        ->assertOk();
+
+    $this->assertSame([(string) $mine->id], array_map('strval', array_keys($response->json('trades'))));
+    $response->assertJsonPath("trades.{$mine->id}.status", 'active');
 }
 
 public function test_no_overflow_footer_when_there_are_few_pending_payouts(): void

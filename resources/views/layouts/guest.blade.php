@@ -20,6 +20,8 @@
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
 
+        <!-- Guest pages need no realtime: stops Echo from opening a Reverb socket (see resources/js/echo.js). -->
+        <script>window.__REALTIME_DISABLED__ = true;</script>
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>

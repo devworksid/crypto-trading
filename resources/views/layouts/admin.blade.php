@@ -4,7 +4,18 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
-        <meta name="binance-enabled" content="{{ config('services.binance.enabled') ? '1' : '0' }}">
+        <script>
+            // Display-only USDT price/value formatting with dynamic decimals
+            // (twin of format_market_price() in app/Support/helpers.php).
+            window.formatMarketPrice = function (value) {
+                var n = Number(value) || 0, a = Math.abs(n);
+                var d = a > 0 && a < 1 ? Math.min(10, Math.ceil(-Math.log10(a)) + 3) : 2;
+                return n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+            };
+        </script>
+        <meta name="market-ws-enabled" content="{{ config('market.ws_enabled') ? '1' : '0' }}">
+        <meta name="coinbase-ws-url" content="{{ config('market.ws_enabled') && config('services.coinbase.ws_enabled') ? config('services.coinbase.ws_url') : '' }}">
+        <meta name="coinbase-ws-products" content="{{ json_encode((object) config('market.coinbase_ws_products', [])) }}">
 
         @php $favicon = site_setting('favicon', site_setting('app_logo')); @endphp
         @if ($favicon)
@@ -195,16 +206,14 @@
                         </span>
                     </div>
 
-                    <form method="POST" action="{{ route('admin.logout') }}">
-                        @csrf
-                        <button
-                            type="submit"
-                            class="logout-btn flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-400 focus:outline-none"
-                        >
-                            <x-icon name="logout" class="h-5 w-5 shrink-0 text-slate-500" />
-                            Logout
-                        </button>
-                    </form>
+                    <button
+                        type="button"
+                        @click="$dispatch('open-admin-logout-modal')"
+                        class="logout-btn flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-400 transition-colors hover:bg-white/5 hover:text-red-400 focus:outline-none"
+                    >
+                        <x-icon name="logout" class="h-5 w-5 shrink-0 text-slate-500" />
+                        <span class="logout-label">Logout</span>
+                    </button>
                 </div>
             </aside>
 
@@ -922,6 +931,88 @@
                         </form>
                     </div>
                 </div>
+            </div>
+        </div>
+        </div>
+        <!-- /Mobile bottom navbar -->
+
+        <!-- Modal Logout Admin Desktop (Outside Sidebar) -->
+        <div 
+            x-data="{ open: false }"
+            @open-admin-logout-modal.window="open = true"
+            @keydown.escape.window="open = false"
+            x-show="open" 
+            x-cloak 
+            class="fixed inset-0 z-[100] flex items-center justify-center p-4"
+        >
+            <!-- Backdrop -->
+            <div
+                x-show="open"
+                x-transition:enter="transition-opacity ease-out duration-200"
+                x-transition:enter-start="opacity-0"
+                x-transition:enter-end="opacity-100"
+                x-transition:leave="transition-opacity ease-in duration-150"
+                x-transition:leave-start="opacity-100"
+                x-transition:leave-end="opacity-0"
+                @click="open = false"
+                class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"
+            ></div>
+
+            <!-- Modal Content -->
+            <div
+                x-show="open"
+                x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="opacity-0 scale-95"
+                x-transition:enter-end="opacity-100 scale-100"
+                x-transition:leave="transition ease-in duration-150"
+                x-transition:leave-start="opacity-100 scale-100"
+                x-transition:leave-end="opacity-0 scale-95"
+                class="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="logout-modal-title-admin"
+            >
+                <!-- Icon & Content -->
+                <div class="flex items-start gap-4">
+                    <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-red-600">
+                        <x-icon name="logout" class="h-6 w-6 text-white" />
+                    </div>
+                    <div class="flex-1">
+                        <h3 id="logout-modal-title-admin" class="text-lg font-semibold text-[#06142F]">
+                            Konfirmasi Logout Admin
+                        </h3>
+                        <p class="mt-1.5 text-sm leading-relaxed text-slate-600">
+                            Apakah Anda yakin ingin keluar dari panel admin? Anda perlu login kembali untuk mengakses panel admin.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Actions -->
+                <form 
+                    method="POST" 
+                    action="{{ route('admin.logout') }}" 
+                    class="mt-6 flex gap-3" 
+                    x-data="{ submitting: false }" 
+                    @submit="submitting = true"
+                >
+                    @csrf
+                    <button
+                        type="button"
+                        @click="open = false"
+                        :disabled="submitting"
+                        class="flex-1 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-all hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="submit"
+                        :disabled="submitting"
+                        class="flex flex-1 items-center justify-center gap-2 rounded-lg bg-gradient-to-br from-red-500 to-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-red-500/30 transition-all hover:shadow-xl hover:shadow-red-500/40 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                        <span x-show="submitting" x-cloak class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"></span>
+                        <span x-text="submitting ? 'Memproses...' : 'Ya, Logout'"></span>
+                    </button>
+                </form>
             </div>
         </div>
     </body>

@@ -474,12 +474,12 @@
                             // open — keep the shared badge in sync rather
                             // than letting it wait for its own next poll.
                             this.$store.userChat.markRead();
-                        }, 3000);
+                        }, 3000, { hiddenIntervalMs: 15000 }); // open chat keeps receiving in a background tab
                     },
 
                     stopPolling() {
                         if (this.pollTimer) {
-                            clearInterval(this.pollTimer);
+                            window.stopPolling(this.pollTimer);
                             this.pollTimer = null;
                         }
                     },

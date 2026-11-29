@@ -48,6 +48,31 @@ class PaymentMethodSeeder extends Seeder
             ]
         );
 
+        // SHIB is an ERC20 token. Its address is NOT invented here: each entry
+        // above carries its own client-supplied address and none is shared, so
+        // the SHIB address comes from DEPOSIT_SHIB_ERC20_ADDRESS (.env, filled
+        // in by the client) or is entered in the admin Payment Methods panel.
+        // Without an address the entry is created INACTIVE, so the deposit
+        // form never shows an empty address. An existing row (e.g. already
+        // filled in via the admin panel) is never overwritten with nothing.
+        $shibAddress = trim((string) config('services.deposit.shib_erc20_address', ''));
+        $shib = PaymentMethod::firstOrNew(['type' => 'crypto', 'asset' => 'SHIB']);
+        $shib->fill([
+            'label' => 'Shiba Inu (SHIB)',
+            'chain' => 'ERC20 (Ethereum Network)',
+            'sort_order' => 4,
+        ]);
+
+        if ($shibAddress !== '') {
+            $shib->address = $shibAddress;
+            $shib->is_active = true;
+        } elseif (! $shib->exists) {
+            $shib->address = null;
+            $shib->is_active = false;
+        }
+
+        $shib->save();
+
         PaymentMethod::updateOrCreate(
             ['type' => 'crypto', 'chain' => 'TRC20 (Tron Network)'],
             [
@@ -55,7 +80,7 @@ class PaymentMethodSeeder extends Seeder
                 'asset' => 'USDT',
                 'address' => 'TE3g1CXD92tsKq3tT7U7PQk13wtCESL5RW',
                 'is_active' => true,
-                'sort_order' => 4,
+                'sort_order' => 5,
             ]
         );
     }

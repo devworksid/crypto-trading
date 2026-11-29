@@ -102,7 +102,7 @@
                                             <x-coin-logo :symbol="$holding['asset']" size="h-6 w-6" class="text-[10px]" />
                                             {{ $holding['asset'] }}
                                         </span>
-                                        <span class="font-mono text-slate-400">{{ rtrim(rtrim(number_format($holding['balance'], 8), '0'), '.') }} &middot; $<span data-field="value">{{ rtrim(rtrim(number_format($holding['value'], 2), '0'), '.') }}</span></span>
+                                        <span class="font-mono text-slate-400">{{ rtrim(rtrim(number_format($holding['balance'], 8), '0'), '.') }} &middot; $<span data-field="value">{{ format_market_price($holding['value']) }}</span></span>
                                     </div>
                                     <div class="mt-1.5 h-1.5 w-full rounded-full bg-slate-100">
                                         <div data-field="allocation" class="h-1.5 rounded-full bg-blue-600 transition-all duration-500" style="width: {{ $holding['allocation'] }}%"></div>
@@ -242,10 +242,10 @@
                     data.holdings.forEach((h) => {
                         const row = document.querySelector(`[data-holding="${h.asset}"]`);
                         if (! row) return;
-                        row.querySelector('[data-field="value"]').textContent = h.value.toFixed(2);
+                        row.querySelector('[data-field="value"]').textContent = window.formatMarketPrice(h.value);
                         row.querySelector('[data-field="allocation"]').style.width = h.allocation + '%';
                     });
-                }, 5000);
+                }, 5000, { hiddenIntervalMs: null }); // market data: paused while the tab is hidden
             },
         };
     }

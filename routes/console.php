@@ -1,6 +1,7 @@
 <?php
 
 use App\Listeners\CheckApplicationHealth;
+use App\Models\PortfolioSnapshot;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -29,6 +30,22 @@ Schedule::command('app:settle-fast-trades')
 Schedule::command('app:refresh-market-prices')
     ->everySecond()
     ->withoutOverlapping(2);
+
+// Order book + default candles for the Fast Trading panels, so their polls
+// are cache hits rather than upstream round trips on a user request.
+Schedule::command('app:warm-market-panels')
+    ->everyTwoSeconds()
+    ->withoutOverlapping(2);
+
+// History for the wallet's "Grafik Nilai Portfolio" candles. Reads prices from
+// the cache warmed by app:refresh-market-prices above.
+Schedule::command('app:snapshot-portfolios')
+    ->everyMinute()
+    ->withoutOverlapping(5);
+
+// Retention for those snapshots (portfolio.retention_days, default 30).
+Schedule::command('model:prune', ['--model' => [PortfolioSnapshot::class]])
+    ->daily();
 
 // Proof of life for GET /up (see CheckApplicationHealth): if cron stops, the
 // heartbeat goes stale and the uptime monitor raises an alert.

@@ -1,7 +1,9 @@
 import "./bootstrap";
 
 import Alpine from "alpinejs";
-import { createChart, CandlestickSeries, LineSeries } from "lightweight-charts";
+import "./live-poller";
+import "./live-candle";
+import "./live-prices";
 
 // Imported after app.css on purpose: the theme sheet remaps compiled Tailwind
 // utilities with !important, so it must be concatenated *after* the utility
@@ -11,9 +13,28 @@ import "../css/theme.css";
 
 window.Alpine = Alpine;
 
-// Expose createChart and LineSeries globally for use in blade templates
-window.createChart = createChart;
-window.LineSeries = LineSeries;
+/**
+ * Lightweight Charts is ~160 KB of the bundle but only three pages draw a
+ * chart (Fast Trading, a market's detail page, Wallet). It is therefore a
+ * separate chunk, fetched on first use: pages call `await window.loadCharts()`
+ * before window.renderCandleChart / window.createChart. The promise is
+ * memoised, so concurrent callers share one download.
+ */
+let lightweightCharts = null;
+let lightweightChartsPromise = null;
+
+window.loadCharts = function () {
+    lightweightChartsPromise ??= import("./charts.js").then((mod) => {
+        lightweightCharts = mod;
+        // Globals kept for the Blade views that build their own series.
+        window.createChart = mod.createChart;
+        window.LineSeries = mod.LineSeries;
+        window.CandlestickSeries = mod.CandlestickSeries;
+        return mod;
+    });
+
+    return lightweightChartsPromise;
+};
 
 /**
  * Renders an OHLC candle array (as produced by MarketDataProvider::getCandles)
@@ -84,8 +105,7 @@ window.ThemeManager = (function () {
         // off cross-site requests; Secure only when the page itself is HTTPS,
         // otherwise the cookie would be dropped on plain-http dev setups.
         const secure = window.location.protocol === "https:" ? "; Secure" : "";
-        document.cookie =
-            `${COOKIE}=${encodeURIComponent(theme)}; path=/; max-age=${YEAR_SECONDS}; SameSite=Lax${secure}`;
+        document.cookie = `${COOKIE}=${encodeURIComponent(theme)}; path=/; max-age=${YEAR_SECONDS}; SameSite=Lax${secure}`;
     }
 
     function notify(next) {
@@ -140,7 +160,8 @@ window.ThemeManager = (function () {
 
         // Only react if the DOM actually moved; a stray manual dispatch should
         // not repaint charts needlessly.
-        if (document.documentElement.getAttribute("data-theme") !== next) return;
+        if (document.documentElement.getAttribute("data-theme") !== next)
+            return;
 
         notify(next);
     });
@@ -167,6 +188,13 @@ window.watchTheme = function (fn) {
 };
 
 window.renderCandleChart = function (container, candles, theme = "light") {
+    if (!lightweightCharts) {
+        throw new Error(
+            "Call `await window.loadCharts()` before renderCandleChart().",
+        );
+    }
+
+    const { createChart, CandlestickSeries } = lightweightCharts;
     const palette = window.chartPalette();
 
     const chart = createChart(container, {
@@ -182,8 +210,14 @@ window.renderCandleChart = function (container, candles, theme = "light") {
             horzLines: { color: palette.grid },
         },
         crosshair: {
-            vertLine: { color: palette.grid, labelBackgroundColor: palette.text },
-            horzLine: { color: palette.grid, labelBackgroundColor: palette.text },
+            vertLine: {
+                color: palette.grid,
+                labelBackgroundColor: palette.text,
+            },
+            horzLine: {
+                color: palette.grid,
+                labelBackgroundColor: palette.text,
+            },
         },
         rightPriceScale: {
             borderColor: palette.grid,
@@ -195,7 +229,17 @@ window.renderCandleChart = function (container, candles, theme = "light") {
         },
     });
 
+    // Default priceFormat is 2 decimals / minMove 0.01, which flattens a
+    // sub-1 asset (SHIB ~0.0000034) into a line at 0.00. Match the precision
+    // to the data instead.
+    const refPrice = Math.abs(Number(candles[candles.length - 1]?.close) || 0);
+    const precision =
+        refPrice > 0 && refPrice < 1
+            ? Math.min(10, Math.ceil(-Math.log10(refPrice)) + 3)
+            : 2;
+
     const series = chart.addSeries(CandlestickSeries, {
+        priceFormat: { type: "price", precision, minMove: 10 ** -precision },
         upColor: palette.up,
         downColor: palette.down,
         borderVisible: false,
@@ -217,8 +261,8 @@ window.renderCandleChart = function (container, candles, theme = "light") {
 
     // Repaint on theme change. Without this the chart keeps light-mode axis
     // labels on a dark page — grey-on-near-black, effectively unreadable.
-    window.watchTheme(() => {
-        if (! chart.isDisposed?.()) {
+    const unwatchTheme = window.watchTheme(() => {
+        if (!chart.isDisposed?.()) {
             const next = window.chartPalette();
 
             chart.applyOptions({
@@ -228,8 +272,14 @@ window.renderCandleChart = function (container, candles, theme = "light") {
                     horzLines: { color: next.grid },
                 },
                 crosshair: {
-                    vertLine: { color: next.grid, labelBackgroundColor: next.text },
-                    horzLine: { color: next.grid, labelBackgroundColor: next.text },
+                    vertLine: {
+                        color: next.grid,
+                        labelBackgroundColor: next.text,
+                    },
+                    horzLine: {
+                        color: next.grid,
+                        labelBackgroundColor: next.text,
+                    },
                 },
                 rightPriceScale: { borderColor: next.grid },
                 timeScale: { borderColor: next.grid },
@@ -244,7 +294,18 @@ window.renderCandleChart = function (container, candles, theme = "light") {
         }
     });
 
-    return { chart, series };
+    // dispose() removes the chart AND its theme listener. Calling only
+    // chart.remove() left the listener registered, so every symbol/timeframe
+    // switch leaked one closure holding a dead chart.
+    let disposed = false;
+    const dispose = () => {
+        if (disposed) return;
+        disposed = true;
+        unwatchTheme?.();
+        chart.remove();
+    };
+
+    return { chart, series, dispose };
 };
 
 /**
@@ -268,210 +329,11 @@ window.updateLastCandle = function (series, lastCandle, price) {
     return updated;
 };
 
-/**
- * Polls a JSON endpoint on an interval, calling onData with the parsed
- * response each time. Fires immediately, then every intervalMs. Returns the
- * interval id (rarely needed — these are full-page views, not an SPA).
- */
-window.startPolling = function (url, onData, intervalMs = 1000) {
-    let intervalId;
-    // Guards against overlapping requests when a response is slow enough
-    // that the next tick fires before the current one has landed — without
-    // this, a slow network would queue up ever more concurrent requests for
-    // the same resource instead of just skipping a beat and catching up next
-    // tick. Not a substitute for a sane intervalMs though: these hit a
-    // single-threaded dev server, where a slow poll stalls every other
-    // request in the app, so callers pass the server-side cache TTL rather
-    // than an arbitrary fast number.
-    let inFlight = false;
+// window.startPolling / window.stopPolling / window.livePoller live in
+// ./live-poller.js (one coordinated poller per page).
 
-    // A 401 means the session died (expired, logged out in another tab,
-    // etc.) — previously this was swallowed silently forever, so prices
-    // just froze with no indication why. Reloading forces the auth
-    // middleware to redirect to /login, surfacing the real problem instead.
-    const tick = () => {
-        if (inFlight) return;
-        inFlight = true;
-
-        fetch(url, { headers: { Accept: "application/json" } })
-            .then((r) => {
-                if (r.status === 401) {
-                    clearInterval(intervalId);
-                    window.location.reload();
-                    return null;
-                }
-
-                return r.ok ? r.json() : null;
-            })
-            .then((data) => data && onData(data))
-            .catch(() => {})
-            .finally(() => {
-                inFlight = false;
-            });
-    };
-
-    tick();
-
-    intervalId = setInterval(tick, intervalMs);
-
-    return intervalId;
-};
-
-/**
- * Opens a direct browser-to-Binance WebSocket (public combined trade
- * stream, no key needed) for `symbols` (e.g. ['BTC', 'ETH']), calling
- * onPrice(symbol, price) on every executed trade — Binance pushes these as
- * they happen, often several times per second for liquid pairs, which is
- * what actually delivers sub-second price movement (a 1s REST poll can't,
- * since the server-side cache backing it only refreshes once a second).
- *
- * This is a pure add-on: callers must keep their existing
- * window.startPolling(...) call running regardless, since (a) it's the
- * only source for symbols not in `symbols` here (e.g. XAU, which Binance
- * doesn't list), and (b) some users' ISPs block api/stream.binance.com
- * outright (notably Indonesian ISPs, via Kominfo's Trust+ Positif DNS
- * filter) — this function fails silently in that case (repeated onclose
- * with no successful onopen) and REST polling is what keeps the page
- * working for them. Reconnects with capped backoff on an unexpected drop;
- * gives up permanently after 5 failed attempts in a row rather than
- * retrying forever.
- *
- * Every page built on layouts.users/admin already renders the market
- * ticker, which calls this for the full `binance_pairs` list — a market/
- * fast-trading page then calls it again for its own (overlapping) symbols.
- * Two independent sockets on the same page double every connection and
- * every reconnect-storm error in the console, so subscriptions share one
- * physical connection: a call either joins the existing socket (if it
- * already covers the requested symbols) or reopens it once for the union.
- */
-let liveTradesSocket = null;
-let liveTradesSymbols = [];
-let liveTradesListeners = new Set();
-let liveTradesAttempts = 0;
-let liveTradesReconnectTimer = null;
-let liveTradesStopped = false;
-
-function connectLiveTrades(symbols) {
-    if (liveTradesReconnectTimer) clearTimeout(liveTradesReconnectTimer);
-    if (liveTradesSocket) {
-        liveTradesSocket.onopen =
-            liveTradesSocket.onmessage =
-            liveTradesSocket.onerror =
-            liveTradesSocket.onclose =
-                null;
-        liveTradesSocket.close();
-    }
-
-    liveTradesSymbols = symbols;
-    liveTradesStopped = false;
-
-    const streams = symbols
-        .map((s) => s.toLowerCase() + "usdt@trade")
-        .join("/");
-    const ws = new WebSocket(
-        `wss://stream.binance.com:9443/stream?streams=${streams}`,
-    );
-    liveTradesSocket = ws;
-
-    const connectTimer = setTimeout(() => {
-        if (ws.readyState !== WebSocket.OPEN) ws.close();
-    }, 4000);
-
-    ws.onopen = () => {
-        clearTimeout(connectTimer);
-        liveTradesAttempts = 0;
-    };
-
-    ws.onmessage = (event) => {
-        try {
-            const payload = JSON.parse(event.data);
-            const tick = payload && payload.data;
-
-            if (tick && tick.e === "trade" && tick.s && tick.p) {
-                const symbol = tick.s.replace(/USDT$/, "");
-                const price = parseFloat(tick.p);
-                liveTradesListeners.forEach((onPrice) =>
-                    onPrice(symbol, price),
-                );
-            }
-        } catch (e) {
-            // Malformed frame — ignore, next tick will still arrive.
-        }
-    };
-
-    ws.onerror = () => ws.close();
-
-    ws.onclose = () => {
-        clearTimeout(connectTimer);
-        if (liveTradesSocket !== ws) return; // superseded by a newer connection already
-
-        liveTradesSocket = null;
-        liveTradesAttempts += 1;
-
-        if (!liveTradesStopped && liveTradesAttempts <= 5) {
-            liveTradesReconnectTimer = setTimeout(
-                () => connectLiveTrades(liveTradesSymbols),
-                Math.min(1000 * liveTradesAttempts, 10000),
-            );
-        }
-    };
-}
-
-/**
- * Mirrors config('services.binance.enabled') (see config/services.php),
- * exposed via a <meta name="binance-enabled"> tag on layouts.users/admin.
- * That flag already tells the backend's FailoverMarketDataProvider to skip
- * Binance entirely on networks where it's confirmed blocked (e.g. Kominfo's
- * DNS filter for Indonesian ISPs) — the browser can't reach it either in
- * that case, so honor the same flag here instead of opening a connection
- * that's guaranteed to fail and spam the console on every page load.
- */
-function binanceEnabled() {
-    const meta = document.querySelector('meta[name="binance-enabled"]');
-    return meta ? meta.content !== "0" : true;
-}
-
-window.startLiveTrades = function (symbols, onPrice) {
-    if (
-        !symbols ||
-        symbols.length === 0 ||
-        !("WebSocket" in window) ||
-        !binanceEnabled()
-    ) {
-        return () => {};
-    }
-
-    liveTradesListeners.add(onPrice);
-
-    const alreadyCovered = symbols.every((s) => liveTradesSymbols.includes(s));
-
-    if (!liveTradesSocket || !alreadyCovered) {
-        liveTradesAttempts = 0;
-        connectLiveTrades(
-            Array.from(new Set([...liveTradesSymbols, ...symbols])),
-        );
-    }
-
-    return () => {
-        liveTradesListeners.delete(onPrice);
-
-        if (liveTradesListeners.size === 0) {
-            liveTradesStopped = true;
-            if (liveTradesReconnectTimer)
-                clearTimeout(liveTradesReconnectTimer);
-            if (liveTradesSocket) {
-                liveTradesSocket.onopen =
-                    liveTradesSocket.onmessage =
-                    liveTradesSocket.onerror =
-                    liveTradesSocket.onclose =
-                        null;
-                liveTradesSocket.close();
-                liveTradesSocket = null;
-            }
-            liveTradesSymbols = [];
-        }
-    };
-};
+// Live prices over one shared Coinbase WebSocket: window.startLivePrices in
+// ./live-prices.js.
 
 /**
  * Opens a direct browser-to-Indodax WebSocket (the same public market-data
@@ -520,12 +382,22 @@ let indodaxIdrPrices = {};
 let indodaxUsdtIdrRate = null;
 
 function indodaxWsEnabled() {
+    // Master switch (config market.ws_enabled / MARKET_WS_ENABLED): off or
+    // missing => no socket at all, the page runs on the server quote poll.
+    if (
+        document.querySelector('meta[name="market-ws-enabled"]')?.content !==
+        "1"
+    )
+        return false;
+
     const meta = document.querySelector('meta[name="indodax-ws-enabled"]');
     return meta ? meta.content !== "0" : true;
 }
 
 function indodaxChannelPair(channel) {
-    return String(channel || "").replace(/^chart:tick-/, "").replace(/_/g, "");
+    return String(channel || "")
+        .replace(/^chart:tick-/, "")
+        .replace(/_/g, "");
 }
 
 function connectIndodaxSocket(channels, config) {
@@ -690,7 +562,9 @@ window.startIndodaxLiveTicks = function (pairMap, usdtPair, config, onPrice) {
 
     // No separator in the channel name — see the protocol note above.
     const channels = [
-        ...Object.values(pairMap).map((p) => `chart:tick-${indodaxChannelPair(p)}`),
+        ...Object.values(pairMap).map(
+            (p) => `chart:tick-${indodaxChannelPair(p)}`,
+        ),
         `chart:tick-${indodaxChannelPair(usdtPair)}`,
     ];
 
@@ -706,14 +580,13 @@ window.startIndodaxLiveTicks = function (pairMap, usdtPair, config, onPrice) {
 
         if (indodaxListeners.size === 0) {
             indodaxStopped = true;
-            if (indodaxReconnectTimer)
-                clearTimeout(indodaxReconnectTimer);
+            if (indodaxReconnectTimer) clearTimeout(indodaxReconnectTimer);
             if (indodaxSocket) {
                 indodaxSocket.onopen =
-                indodaxSocket.onmessage =
-                indodaxSocket.onerror =
-                indodaxSocket.onclose =
-                    null;
+                    indodaxSocket.onmessage =
+                    indodaxSocket.onerror =
+                    indodaxSocket.onclose =
+                        null;
                 indodaxSocket.close();
                 indodaxSocket = null;
             }
@@ -747,6 +620,115 @@ window.thousandsInput = function (initialRaw = "") {
             this.raw = digits;
             this.display = digits ? Number(digits).toLocaleString("id-ID") : "";
             event.target.value = this.display;
+        },
+    };
+};
+
+/**
+ * Alpine component for chart fullscreen mode.
+ * Handles fullscreen API, ESC key, and responsive chart resizing.
+ */
+window.chartFullscreen = function () {
+    return {
+        isFullscreen: false,
+
+        init() {
+            // Listen for fullscreen changes (ESC key, browser controls, etc)
+            const fullscreenChangeHandler = () => {
+                this.isFullscreen = !!(
+                    document.fullscreenElement ||
+                    document.webkitFullscreenElement ||
+                    document.mozFullScreenElement ||
+                    document.msFullscreenElement
+                );
+            };
+
+            document.addEventListener(
+                "fullscreenchange",
+                fullscreenChangeHandler,
+            );
+            document.addEventListener(
+                "webkitfullscreenchange",
+                fullscreenChangeHandler,
+            );
+            document.addEventListener(
+                "mozfullscreenchange",
+                fullscreenChangeHandler,
+            );
+            document.addEventListener(
+                "MSFullscreenChange",
+                fullscreenChangeHandler,
+            );
+
+            // Listen for ESC key to exit
+            const escHandler = (e) => {
+                if (e.key === "Escape" && this.isFullscreen) {
+                    this.exitFullscreen();
+                }
+            };
+            document.addEventListener("keydown", escHandler);
+
+            // Cleanup on component destroy
+            this.$watch("isFullscreen", (value) => {
+                if (value) {
+                    document.body.style.overflow = "hidden";
+                } else {
+                    document.body.style.overflow = "";
+                }
+            });
+        },
+
+        toggleFullscreen() {
+            if (this.isFullscreen) {
+                this.exitFullscreen();
+            } else {
+                this.enterFullscreen();
+            }
+        },
+
+        async enterFullscreen() {
+            const element =
+                this.$refs.chartFullscreenWrapper || this.$refs.chartContainer;
+            if (!element) return;
+
+            try {
+                if (element.requestFullscreen) {
+                    await element.requestFullscreen();
+                } else if (element.webkitRequestFullscreen) {
+                    await element.webkitRequestFullscreen();
+                } else if (element.mozRequestFullScreen) {
+                    await element.mozRequestFullScreen();
+                } else if (element.msRequestFullscreen) {
+                    await element.msRequestFullscreen();
+                } else {
+                    // Fallback: CSS-based fullscreen for unsupported browsers
+                    this.isFullscreen = true;
+                }
+            } catch (err) {
+                console.warn("Fullscreen request failed:", err);
+                // Fallback to CSS fullscreen
+                this.isFullscreen = true;
+            }
+        },
+
+        async exitFullscreen() {
+            try {
+                if (document.exitFullscreen) {
+                    await document.exitFullscreen();
+                } else if (document.webkitExitFullscreen) {
+                    await document.webkitExitFullscreen();
+                } else if (document.mozCancelFullScreen) {
+                    await document.mozCancelFullScreen();
+                } else if (document.msExitFullscreen) {
+                    await document.msExitFullscreen();
+                } else {
+                    // Fallback: exit CSS fullscreen
+                    this.isFullscreen = false;
+                }
+            } catch (err) {
+                console.warn("Exit fullscreen failed:", err);
+                this.isFullscreen = false;
+            }
         },
     };
 };
@@ -859,7 +841,11 @@ function encodePcmWav(samples, sampleRate) {
 
     for (let i = 0; i < samples.length; i++) {
         const v = Math.max(-1, Math.min(1, samples[i]));
-        view.setInt16(44 + i * blockAlign, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+        view.setInt16(
+            44 + i * blockAlign,
+            v < 0 ? v * 0x8000 : v * 0x7fff,
+            true,
+        );
     }
 
     return new Blob([buffer], { type: "audio/wav" });
@@ -1000,7 +986,10 @@ window.ChatMedia = {
         try {
             return await transcodeToWav(blob);
         } catch (error) {
-            console.warn("Voice note WAV conversion failed, sending original:", error);
+            console.warn(
+                "Voice note WAV conversion failed, sending original:",
+                error,
+            );
             return blob;
         }
     },
@@ -1300,5 +1289,36 @@ window.marketChartsPanel = function (assets) {
         },
     };
 };
+
+/**
+ * Pauses CSS animations inside any `[data-pause-offscreen]` element while it
+ * is scrolled out of view (see the matching rule in app.css). The Fast
+ * Trading payout cards run several infinite animations (sweep, glow pulse);
+ * off-screen they were still costing a style recalc every frame.
+ */
+(function () {
+    if (!("IntersectionObserver" in window)) return;
+
+    const observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+            entry.target.toggleAttribute(
+                "data-offscreen",
+                !entry.isIntersecting,
+            );
+        }
+    });
+
+    document.addEventListener("DOMContentLoaded", () => {
+        document
+            .querySelectorAll("[data-pause-offscreen]")
+            .forEach((el) => observer.observe(el));
+    });
+})();
+
+// Alpine Store for global state (logout modals, etc.) - must be before Alpine.start()
+Alpine.store("modals", {
+    logoutOpen: false,
+    adminLogoutOpen: false,
+});
 
 Alpine.start();

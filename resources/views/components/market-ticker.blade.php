@@ -5,7 +5,6 @@
         ->map(fn ($s) => $marketData->getQuote($s))
         ->filter()
         ->values();
-    $binanceSymbols = array_keys(config('market.binance_pairs'));
 
     // Admin pages authenticate under a separate 'admin-session' cookie (see
     // SwitchAdminSessionCookie) — polling the plain /market/quotes route
@@ -33,7 +32,7 @@
                     data-field="price"
                     data-raw-price="{{ $q['price'] }}"
                     class="rounded px-1 font-semibold tabular-nums text-slate-200 transition-colors duration-700"
-                >{{ number_format($q['price'], 2) }}</span>
+                >{{ format_market_price($q['price']) }}</span>
                 <span data-field="change_24h" class="flex items-center gap-0.5 font-medium tabular-nums {{ $q['change_24h'] >= 0 ? 'text-green-400' : 'text-red-400' }}"><span data-field="arrow">{{ $q['change_24h'] >= 0 ? '▲' : '▼' }}</span><span data-field="change-value">{{ $q['change_24h'] >= 0 ? '+' : '' }}{{ number_format($q['change_24h'], 2) }}%</span></span>
             </a>
         @endforeach
@@ -50,7 +49,7 @@
 
         var previousPrice = parseFloat(priceEl.dataset.rawPrice);
 
-        priceEl.textContent = newPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        priceEl.textContent = window.formatMarketPrice(newPrice);
 
         if (! isNaN(previousPrice) && newPrice !== previousPrice) {
             var wentUp = newPrice > previousPrice;
@@ -71,10 +70,10 @@
     document.addEventListener('DOMContentLoaded', function () {
         if (typeof window.startPolling !== 'function') return;
 
-        // 5s fallback, not 1s: the live-trades WebSocket (startLiveTrades)
-        // is what actually ticks prices sub-second; this REST poll only
-        // covers symbols Binance doesn't list and ISPs that block its
-        // streaming domains. A 1s cadence here kept the single-process dev
+        // 5s fallback, not 1s: the shared Coinbase WebSocket
+        // (startLivePrices) is what actually ticks prices sub-second; this
+        // REST poll covers symbols Coinbase doesn't list (XAU) and networks
+        // where the socket is blocked or has fallen back. A 1s cadence here kept the single-process dev
         // server so busy (each quotes request hits Binance, 1-3s on a bad
         // day) that a fire-and-forget POST /chat could sit unprocessed for
         // seconds — and get cancelled by a page navigation, silently losing
@@ -98,10 +97,10 @@
                     if (arrowEl) arrowEl.textContent = positive ? '▲' : '▼';
                 }
             });
-        }, 5000);
+        }, 5000, { hiddenIntervalMs: null }); // market data: paused while the tab is hidden
 
-        if (typeof window.startLiveTrades === 'function') {
-            window.startLiveTrades(@json($binanceSymbols), updateTickerPrice);
+        if (typeof window.startLivePrices === 'function') {
+            window.startLivePrices(null, updateTickerPrice);
         }
     });
 </script>

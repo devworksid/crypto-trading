@@ -3,6 +3,11 @@
 @section('title', $pair . ' · Trading Spot')
 
 @section('content')
+    @php
+        // 2 decimals from 1 USDT up; below that enough to show ~4 significant
+        // digits (SHIB ~0.0000034 rendered as "0.00" with a fixed 2).
+        $priceDecimals = fn ($p) => ($p > 0 && $p < 1) ? min(10, (int) ceil(-log10($p)) + 3) : 2;
+    @endphp
     <div
         x-data="tradePanel({
             pair: @js($pair),
@@ -34,7 +39,7 @@
                                     </span>
                                 </div>
                                 <div class="mt-1 flex items-baseline gap-2">
-                                    <span class="font-mono text-2xl font-bold tabular-nums text-white" x-text="price.toFixed(2)">{{ number_format($quote['price'], 2) }}</span>
+                                    <span class="font-mono text-2xl font-bold tabular-nums text-white" x-text="fmtPrice(price)">{{ number_format($quote['price'], $priceDecimals($quote['price'])) }}</span>
                                     <span class="text-sm text-slate-400">USDT</span>
                                     <span
                                         class="flex items-center gap-0.5 text-sm font-semibold tabular-nums"
@@ -60,11 +65,11 @@
                 <div class="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3 sm:gap-6 sm:p-5">
                     <div>
                         <p class="text-xs font-medium text-slate-500">24h Tertinggi</p>
-                        <p class="mt-1 font-mono text-sm font-semibold tabular-nums text-[#06142F]" x-text="high24h.toFixed(2)">{{ number_format($quote['high_24h'], 2) }}</p>
+                        <p class="mt-1 font-mono text-sm font-semibold tabular-nums text-[#06142F]" x-text="fmtPrice(high24h)">{{ number_format($quote['high_24h'], $priceDecimals($quote['high_24h'])) }}</p>
                     </div>
                     <div>
                         <p class="text-xs font-medium text-slate-500">24h Terendah</p>
-                        <p class="mt-1 font-mono text-sm font-semibold tabular-nums text-[#06142F]" x-text="low24h.toFixed(2)">{{ number_format($quote['low_24h'], 2) }}</p>
+                        <p class="mt-1 font-mono text-sm font-semibold tabular-nums text-[#06142F]" x-text="fmtPrice(low24h)">{{ number_format($quote['low_24h'], $priceDecimals($quote['low_24h'])) }}</p>
                     </div>
                     <div>
                         <p class="text-xs font-medium text-slate-500">Volume (24h)</p>
@@ -76,29 +81,111 @@
 
         <div class="mt-6 px-4 pb-12 sm:px-6 lg:px-10">
             <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                <!-- Chart -->
-                <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-2">
+                <!-- Chart with Fullscreen -->
+                <div 
+                    x-data="chartFullscreen()"
+                    x-ref="chartContainer"
+                    class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all lg:col-span-2"
+                    :class="isFullscreen ? 'fixed inset-0 z-[9999] rounded-none !col-span-1' : ''"
+                >
                     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                         <h3 class="text-sm font-semibold text-[#06142F]">Grafik Harga</h3>
-                        <div class="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-0.5">
-                            @foreach ($timeframes as $tf)
-                                <button
-                                    type="button"
-                                    @click="setTimeframe('{{ $tf }}')"
-                                    :class="timeframe === '{{ $tf }}' ? 'bg-white text-[#06142F] shadow-sm' : 'text-slate-500 hover:text-[#06142F]'"
-                                    class="rounded-md px-2.5 py-1 text-xs font-semibold uppercase transition-colors"
+                        <div class="flex items-center gap-2">
+                            <!-- Timeframe Selector -->
+                            <div class="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-0.5">
+                                @php
+                                    // interval (sent to the endpoint, exact Binance value, case
+                                    // preserved: '1m' = minute, '1M' = month) => display label.
+                                    // The interval is never derived from the label. Only Binance
+                                    // supplies candles and it has no 3-month interval.
+                                    $chartIntervals = [
+                                        '1m' => '1 mnt', '5m' => '5 mnt', '15m' => '15 mnt',
+                                        '1h' => '1 jam', '4h' => '4 jam', '1d' => '1 hari',
+                                        '1w' => '1 mgg', '1M' => '1 bln',
+                                    ];
+                                    if (! config('services.binance.enabled')) {
+                                        $chartIntervals = [];
+                                    }
+                                @endphp
+                                @foreach ($chartIntervals as $interval => $label)
+                                    <button
+                                        type="button"
+                                        data-interval="{{ $interval }}"
+                                        @click="setTimeframe($el.dataset.interval)"
+                                        :class="timeframe === $el.dataset.interval ? 'bg-white text-[#06142F] shadow-sm' : 'text-slate-500 hover:text-[#06142F]'"
+                                        class="rounded-md px-2.5 py-1 text-xs font-semibold transition-colors"
+                                    >{{ $label }}</button>
+                                @endforeach
+                            </div>
+                            
+                            <!-- Fullscreen Toggle Button -->
+                            <button
+                                type="button"
+                                @click="toggleFullscreen()"
+                                :title="isFullscreen ? 'Exit Fullscreen (Esc)' : 'Fullscreen'"
+                                class="group relative flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-all hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600"
+                            >
+                                <!-- Fullscreen Icon -->
+                                <svg 
+                                    x-show="!isFullscreen" 
+                                    class="h-4 w-4" 
+                                    viewBox="0 0 24 24" 
+                                    fill="none" 
+                                    stroke="currentColor" 
+                                    stroke-width="2"
                                 >
-                                    {{ str_replace('mo', 'M', $tf) }}
-                                </button>
-                            @endforeach
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5h-4m4 0v-4m0 4l-5-5" />
+                                </svg>
+                                
+                                <!-- Exit Fullscreen Icon -->
+                                <svg 
+                                    x-show="isFullscreen" 
+                                    x-cloak
+                                    class="h-4 w-4" 
+                                    viewBox="0 0 24 24" 
+                                    fill="none" 
+                                    stroke="currentColor" 
+                                    stroke-width="2"
+                                >
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4.5M9 9H4.5M9 9L3.75 3.75M15 9h4.5M15 9V4.5M15 9l5.25-5.25M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25" />
+                                </svg>
+                            </button>
                         </div>
                     </div>
-                    <div
-                        x-ref="chart"
-                        wire:ignore
-                        class="h-[420px] w-full p-2"
-                        x-init="initChart($refs.chart, @js($candles))"
-                    ></div>
+                    <div 
+                        class="relative w-full transition-all"
+                        :class="isFullscreen ? 'h-[calc(100vh-64px)]' : 'h-[420px]'"
+                    >
+                        <div
+                            x-ref="chart"
+                            wire:ignore
+                            class="h-full w-full p-2"
+                            x-init="initChart($refs.chart, @js($candles))"
+                        ></div>
+                        {{-- No candle source for this asset/timeframe (e.g. XAU): say so
+                             plainly instead of an empty grid or another asset's data. --}}
+                        <div
+                            x-show="chartState === 'empty'"
+                            x-cloak
+                            class="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-white px-6 text-center"
+                        >
+                            <p class="text-sm font-semibold text-[#06142F]">Grafik candle belum tersedia untuk {{ $symbol }}</p>
+                            <p class="text-xs text-slate-500">Sumber data candle tidak menyediakan aset/timeframe ini. Harga di atas tetap real dan berjalan normal.</p>
+                        </div>
+                        {{-- The source has this asset but every source failed right now. --}}
+                        <div
+                            x-show="chartState === 'error'"
+                            x-cloak
+                            class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white px-6 text-center"
+                        >
+                            <p class="text-sm font-semibold text-[#06142F]">Grafik {{ $symbol }} gagal dimuat</p>
+                            <p class="text-xs text-slate-500">Sumber data candle tidak dapat dihubungi saat ini. Harga di atas tetap real dan berjalan normal.</p>
+                            <button type="button" @click="setTimeframe(timeframe)" class="mt-1 rounded-lg bg-[#06142F] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0b1f47]">Coba lagi</button>
+                        </div>
+                        <div x-show="chartState === 'loading'" x-cloak class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                            <p class="text-xs text-slate-500">Memuat grafik {{ $symbol }}&hellip;</p>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Order Panel -->
@@ -136,7 +223,7 @@
 
                             <div>
                                 <label class="text-xs font-medium text-slate-600">Harga (USDT) <span class="font-normal text-slate-400">&middot; Otomatis dari pasar</span></label>
-                                <input type="text" disabled :value="price.toFixed(2)" value="{{ number_format($quote['price'], 2) }}" class="mt-1 block w-full rounded-lg border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-sm text-slate-500">
+                                <input type="text" disabled :value="fmtPrice(price)" value="{{ number_format($quote['price'], $priceDecimals($quote['price'])) }}" class="mt-1 block w-full rounded-lg border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-sm text-slate-500">
                             </div>
 
                             <div>
@@ -279,6 +366,18 @@
             chart: null,
             series: null,
             lastCandle: null,
+            // Shared live-candle controller (resources/js/live-candle.js).
+            liveCandle: null,
+            chartRequestId: 0,
+            serverClockOffsetMs: 0,
+            chartState: 'loading', // loading | ready | empty (unsupported) | error (failed, retryable)
+
+            fmtPrice(p) {
+                const n = Number(p) || 0;
+                return n > 0 && n < 1
+                    ? n.toFixed(Math.min(10, Math.ceil(-Math.log10(n)) + 3))
+                    : n.toFixed(2);
+            },
 
             get total() {
                 const amt = parseFloat(this.amount) || 0;
@@ -312,31 +411,117 @@
                 // Price polling/live-trades must start regardless of
                 // whether the chart renders successfully — a chart failure
                 // must never silently stop the price display from updating.
-                try {
-                    const { chart, series } = window.renderCandleChart(el, candles, 'dark');
-                    this.chart = chart;
-                    this.series = series;
-                    this.lastCandle = candles.length ? candles[candles.length - 1] : null;
-                } catch (e) {
-                    console.error('Trade chart failed to render:', e);
+                // The chart library is a lazily loaded chunk (window.loadCharts).
+                // Page renders read market data from cache only
+                // (MarketDataCacheOnly), and the scheduler only warms
+                // MARKET_WARM_SYMBOLS (default BTC, 1m). A cold symbol or
+                // timeframe therefore arrives here with no candles; fetch them
+                // through the JSON endpoint, which may reach the upstream.
+                // An empty server render is NOT proof of "unavailable".
+                if (!candles || candles.length === 0) {
+                    this.setTimeframe(this.timeframe);
+                } else {
+                    window.loadCharts()
+                        .then(() => this.mountChart(el, candles, this.timeframe))
+                        .catch((e) => console.error('Trade chart failed to render:', e));
                 }
 
+                // `price` is the single quote source: the header, the
+                // "Harga (USDT)" field and the live last candle all read it.
+                this.$watch('price', (p) => this.liveCandle?.push(p));
                 this.startLivePolling();
                 this.startLiveTrades();
             },
 
+            mountChart(el, candles, timeframe) {
+                // Dispose the live layer before the chart (it unsubscribes
+                // from the time scale); dispose() also releases the chart's
+                // theme listener.
+                this.liveCandle?.dispose();
+                this.liveCandle = null;
+                if (this.chartHandle) {
+                    this.chartHandle.dispose();
+                } else if (this.chart) {
+                    this.chart.remove();
+                }
+
+                if (!candles.length) {
+                    // Nothing real to draw: never an empty grid, never another
+                    // asset's bars.
+                    this.chartHandle = null;
+                    this.chart = null;
+                    this.series = null;
+                    this.lastCandle = null;
+                    this.chartState = 'empty';
+                    return;
+                }
+
+                const handle = window.renderCandleChart(el, candles, 'dark');
+                this.chartHandle = handle;
+                this.chartState = 'ready';
+                this.chart = handle.chart;
+                this.series = handle.series;
+                this.lastCandle = candles.length ? candles[candles.length - 1] : null;
+
+                // Absent only on a bundle built before live-candle.js existed;
+                // the chart then stays static instead of breaking.
+                if (candles.length) {
+                    this.liveCandle = window.createLiveCandle?.({
+                        chart: handle.chart,
+                        series: handle.series,
+                        candles,
+                        timeframe,
+                        host: el,
+                        serverClockOffsetMs: this.serverClockOffsetMs,
+                    }) ?? null;
+                    this.liveCandle?.push(this.price);
+                }
+            },
+
             setTimeframe(tf) {
                 this.timeframe = tf;
-                fetch(`{{ url('/market') }}/${this.symbol}/candles?tf=${tf}`)
-                    .then((r) => r.json())
+                this.chartState = 'loading';
+                // A slower earlier response must not paint over this one.
+                const requestId = ++this.chartRequestId;
+                // Accept: application/json is required, not cosmetic: without
+                // it the request does not "expect JSON", MarketDataCacheOnly
+                // treats it as a page render and answers from cache only, so
+                // a cold cache came back as zero candles and was shown as
+                // "tidak tersedia" even for BTC.
+                fetch(`{{ url('/market') }}/${encodeURIComponent(this.symbol)}/candles?tf=${encodeURIComponent(tf)}`, {
+                    headers: { Accept: 'application/json' },
+                })
+                    .then((r) => {
+                        const serverDate = Date.parse(r.headers.get('Date') || '');
+                        if (Number.isFinite(serverDate)) this.serverClockOffsetMs = Date.now() - serverDate;
+                        return r.json().catch(() => null);
+                    })
+                    .then((data) => window.loadCharts().then(() => data))
                     .then((data) => {
-                        if (this.chart) {
-                            this.chart.remove();
+                        if (requestId !== this.chartRequestId) return;
+
+                        const candles = Array.isArray(data?.candles) ? data.candles : [];
+
+                        if (data?.status === 'unsupported') {
+                            this.mountChart(this.$refs.chart, [], tf);
+                            this.chartState = 'empty';
+                            return;
                         }
-                        const { chart, series } = window.renderCandleChart(this.$refs.chart, data.candles, 'dark');
-                        this.chart = chart;
-                        this.series = series;
-                        this.lastCandle = data.candles.length ? data.candles[data.candles.length - 1] : null;
+
+                        if (candles.length === 0) {
+                            // Asset has a source but nothing came back:
+                            // a failure, offered for retry.
+                            this.mountChart(this.$refs.chart, [], tf);
+                            this.chartState = 'error';
+                            return;
+                        }
+
+                        this.mountChart(this.$refs.chart, candles, tf);
+                    })
+                    .catch((e) => {
+                        if (requestId !== this.chartRequestId) return;
+                        this.chartState = 'error';
+                        console.error('Trade chart failed to load:', e);
                     });
             },
 
@@ -348,22 +533,17 @@
                     this.high24h = q.high_24h;
                     this.low24h = q.low_24h;
                     this.volume24h = q.volume_24h;
-
-                    if (this.series && this.lastCandle) {
-                        this.lastCandle = window.updateLastCandle(this.series, this.lastCandle, q.price);
-                    }
-                }, 3000);
+                    // The chart follows `price` through the $watch in initChart.
+                }, 3000, { hiddenIntervalMs: null }); // market data: paused while the tab is hidden
             },
 
             startLiveTrades() {
-                if (! this.isBinanceSymbol) return;
+                // Shared Coinbase socket; a symbol with no Coinbase product
+                // (XAU) simply gets no frames and stays on the quote poll.
+                if (typeof window.startLivePrices !== 'function') return;
 
-                window.startLiveTrades([this.symbol], (symbol, price) => {
+                window.startLivePrices([this.symbol], (symbol, price) => {
                     this.price = price;
-
-                    if (this.series && this.lastCandle) {
-                        this.lastCandle = window.updateLastCandle(this.series, this.lastCandle, price);
-                    }
                 });
             },
         };
@@ -389,7 +569,7 @@
     // Lightweight Charts renderer as the component method, so real initial
     // chart data is preserved — no dummy data, no new chart library.
     window.initChart = function (el, candles) {
-        return window.renderCandleChart(el, candles, 'dark');
+        return window.loadCharts().then(() => window.renderCandleChart(el, candles, 'dark'));
     };
 </script>
 @endsection

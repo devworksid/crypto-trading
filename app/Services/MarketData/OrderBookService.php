@@ -90,9 +90,57 @@ class OrderBookService
         $cacheKey = "market:binance:depth:{$pair}:{$limit}";
         $lastGoodKey = "market:binance:depth:last-good:{$pair}:{$limit}";
 
-        if (Cache::has($cacheKey)) {
-            return Cache::get($cacheKey);
+        $cached = Cache::get($cacheKey);
+
+        if (is_array($cached)) {
+            return $cached;
         }
+
+        // Page render: no upstream. The last good ladder (flagged stale) or an
+        // empty one; the panel's own poll replaces it within a second or two.
+        if (UpstreamGuard::isCacheOnly()) {
+            return $this->withLastGood($lastGoodKey, $this->emptyBook($symbol, $pair));
+        }
+
+        // Every open Fast Trading tab polls the same key every 2s; without a
+        // lock each expiry fanned out into one depth request per tab.
+        $lock = Cache::lock('lock:'.$cacheKey, 15);
+
+        try {
+            $lock->block((int) config('market.lock_wait_seconds', 4));
+        } catch (\Illuminate\Contracts\Cache\LockTimeoutException) {
+            $lock = null;
+        }
+
+        try {
+            $cached = Cache::get($cacheKey);
+
+            return is_array($cached) ? $cached : $this->fetch($symbol, $pair, $limit);
+        } finally {
+            $lock?->release();
+        }
+    }
+
+    /**
+     * Fetches and caches a fresh book regardless of the cache — used by the
+     * scheduler (app:warm-market-panels) so client polls are pure cache hits.
+     */
+    public function refresh(string $symbol, int $limit = 12): array
+    {
+        $symbol = strtoupper(trim($symbol));
+        $pair = $this->pairFor($symbol);
+
+        if (! $pair) {
+            return $this->emptyBook($symbol, '');
+        }
+
+        return $this->fetch($symbol, $pair, min(max($limit, 1), self::MAX_LIMIT));
+    }
+
+    private function fetch(string $symbol, string $pair, int $limit): array
+    {
+        $cacheKey = "market:binance:depth:{$pair}:{$limit}";
+        $lastGoodKey = "market:binance:depth:last-good:{$pair}:{$limit}";
 
         [$baseUrl, $resolveError] = $this->hosts->resolve();
 
@@ -136,7 +184,7 @@ class OrderBookService
         // unreachable the UI should show the reason and recover on the next
         // poll, rather than having a blank book pinned in cache.
         if ($book['bids'] !== [] || $book['asks'] !== []) {
-            Cache::put($cacheKey, $book, self::CACHE_SECONDS);
+            Cache::put($cacheKey, $book, (int) config('market.order_book_cache_ttl', self::CACHE_SECONDS));
             Cache::put($lastGoodKey, $book, self::LAST_GOOD_SECONDS);
         }
 

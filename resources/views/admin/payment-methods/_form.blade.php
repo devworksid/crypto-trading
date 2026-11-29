@@ -25,7 +25,7 @@
     <div x-show="type === 'crypto'" x-cloak class="space-y-5 rounded-xl bg-slate-50/60 p-4 sm:p-5">
         <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div>
-                <x-input-label for="asset" value="Asset" hint="mis. BTC, ETH, SOL, USDT" />
+                <x-input-label for="asset" value="Asset" hint="mis. BTC, ETH, SOL, SHIB, USDT" />
                 <input type="text" id="asset" name="asset" value="{{ old('asset', $method->asset ?? '') }}" class="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#06142F] shadow-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
                 <x-input-error :messages="$errors->get('asset')" class="mt-2" />
             </div>

@@ -147,7 +147,9 @@ public function __construct(?BinanceHostResolver $hosts = null)
      * timeframe natively — so unlike the Indodax path this is not limited to
      * whatever a 500-trade window happens to cover.
      *
-     * Returns [] on any failure rather than falling back to invented candles.
+     * On failure it serves the last known good series for the same request,
+     * else []; it never falls back to invented candles. Empty or failed
+     * results are never cached, and every failure is logged as a warning.
      */
     public function getCandles(string $symbol, string $timeframe, int $limit = 100): array
     {
@@ -159,48 +161,246 @@ public function __construct(?BinanceHostResolver $hosts = null)
             return [];
         }
 
-        [$baseUrl] = $this->resolveBaseUrl();
+        $cacheKey = 'market:binance:candles:'.$pair.':'.$interval.':'.$limit;
 
-        if ($baseUrl === null) {
+        // Only non-empty series are ever written under this key (see below),
+        // so a hit is always real data — never a cached failure.
+        $cached = Cache::get($cacheKey);
+
+        if (is_array($cached) && $cached !== []) {
+            return $cached;
+        }
+
+        // Page render: never fetch. Serve the last good series if any.
+        if (UpstreamGuard::isCacheOnly()) {
             return $this->lastKnownCandles($pair, $interval, $limit);
+        }
+
+        // One fetch per expired key even when many clients ask at once; the
+        // others wait for it and read the result.
+        $lock = Cache::lock('lock:'.$cacheKey, 15);
+
+        try {
+            $lock->block((int) config('market.lock_wait_seconds', 4));
+        } catch (\Illuminate\Contracts\Cache\LockTimeoutException) {
+            $lock = null;
+        }
+
+        try {
+            $cached = Cache::get($cacheKey);
+
+            if (is_array($cached) && $cached !== []) {
+                return $cached;
+            }
+
+            return $this->fetchAndCacheCandles($pair, $interval, $limit, $cacheKey);
+        } finally {
+            $lock?->release();
+        }
+    }
+
+    /**
+     * Forces a fresh klines fetch for the scheduler's warm-up, regardless of
+     * what is cached. Returns the number of candles stored.
+     */
+    public function warmCandles(string $symbol, string $timeframe, int $limit = 150): int
+    {
+        $pair = config('market.binance_pairs')[strtoupper($symbol)] ?? null;
+        $interval = $this->binanceInterval($timeframe);
+
+        if (! $pair || ! $interval) {
+            return 0;
         }
 
         $cacheKey = 'market:binance:candles:'.$pair.':'.$interval.':'.$limit;
 
-        if (Cache::has($cacheKey)) {
-            return Cache::get($cacheKey, []);
+        return count($this->fetchAndCacheCandles($pair, $interval, $limit, $cacheKey));
+    }
+
+    /**
+     * @return list<array{time: int, open: float, high: float, low: float, close: float, volume: float}>
+     */
+    private function fetchAndCacheCandles(string $pair, string $interval, int $limit, string $cacheKey): array
+    {
+        // Deliberately NOT gated on BinanceHostResolver::resolve(). That probe
+        // pings with the 1.5s quote timeout, and from Indonesian networks a cold
+        // TLS handshake to data-api.binance.vision alone takes 0.4-0.6s with the
+        // whole request landing anywhere between 0.6s and 1.8s. The probe
+        // therefore failed intermittently, getCandles() returned [] before even
+        // trying klines, and with no last-good copy yet the chart showed
+        // "Data candle tidak tersedia" although Binance was reachable. Klines
+        // now go straight to the hosts with their own, longer timeout.
+        $candles = $this->fetchKlines($pair, $interval, $limit);
+
+        if ($candles !== []) {
+            Cache::put($cacheKey, $candles, now()->addSeconds($this->candleCacheTtl($interval)));
+
+            // Past candles don't retroactively change, so the last known good
+            // series is safe to keep for far longer than the fresh TTL. It
+            // exists so a single dropped request or 2-second network hiccup
+            // degrades to a slightly stale chart instead of the UI's
+            // "Data candle tidak tersedia" panel — observed in practice, where
+            // one SOL request inside a healthy loop came back empty and blanked
+            // a chart that had rendered fine moments earlier.
+            Cache::put(
+                "market:binance:candles:lastgood:{$pair}:{$interval}:{$limit}",
+                $candles,
+                now()->addSeconds(self::LAST_GOOD_CANDLE_TTL_SECONDS)
+            );
+
+            return $candles;
         }
 
-        try {
-            $rows = Http::timeout(config('market.binance_timeout', 1.5))
-                ->get("{$baseUrl}/api/v3/klines", [
-                    'symbol' => $pair,
-                    'interval' => $interval,
-                    'limit' => min(max($limit, 1), 1000),
-                ])
-                ->throw()
-                ->json();
-        } catch (\Throwable $e) {
-            Log::error('Binance klines fetch failed.', [
+        // Upstream failed (already logged by fetchKlines). Serve the last good
+        // series if there is one; nothing about the failure is cached, so the
+        // very next request — e.g. the UI's "Coba lagi" — tries upstream again.
+        return $this->lastKnownCandles($pair, $interval, $limit);
+    }
+
+    /**
+     * Fetches /api/v3/klines, trying the configured hosts in a bounded sequence.
+     *
+     * The host that last answered goes first; hosts that recently timed out go
+     * last, so a blackholed api.binance.com is not paid for on every request.
+     * At most market.binance_candle_attempts requests are made, each capped at
+     * market.binance_candle_timeout seconds. When only one host is healthy the
+     * spare attempt becomes a retry on that host, which is exactly what absorbs
+     * the occasional slow cold handshake to data-api.binance.vision.
+     *
+     * @return list<array{time: int, open: float, high: float, low: float, close: float, volume: float}>
+     */
+    private function fetchKlines(string $pair, string $interval, int $limit): array
+    {
+        $hosts = $this->candleHosts();
+
+        if ($hosts === []) {
+            Log::warning('Binance klines fetch skipped: no Binance host configured.', [
                 'symbol' => $pair,
                 'interval' => $interval,
-                'host' => $baseUrl,
-                'error' => $e->getMessage(),
             ]);
 
-            $this->hosts->forget();
-
-            return $this->lastKnownCandles($pair, $interval, $limit);
-        }
-
-        if (! is_array($rows)) {
             return [];
         }
 
+        $timeout = (float) config('market.binance_candle_timeout', 3);
+        $maxAttempts = max(1, (int) config('market.binance_candle_attempts', 2));
+
+        $alive = array_values(array_filter($hosts, fn ($h) => ! Cache::has(self::deadHostKey($h))));
+        $dead = array_values(array_diff($hosts, $alive));
+        $sequence = $alive !== []
+            ? [...$alive, $alive[0], ...$dead]
+            : $dead;
+        $sequence = array_slice($sequence, 0, $maxAttempts);
+
+        foreach ($sequence as $attempt => $host) {
+            if ($attempt > 0 && $host === $sequence[$attempt - 1]) {
+                usleep(200_000);
+            }
+
+            $status = null;
+
+            try {
+                $response = Http::timeout($timeout)
+                    ->connectTimeout(min($timeout, 2.5))
+                    ->acceptJson()
+                    ->get("{$host}/api/v3/klines", [
+                        'symbol' => $pair,
+                        // Passed through untouched: '1m' and '1M' are different
+                        // intervals on Binance (minute vs month).
+                        'interval' => $interval,
+                        'limit' => min(max($limit, 1), 1000),
+                    ]);
+
+                $status = $response->status();
+
+                if ($response->successful()) {
+                    $rows = $response->json();
+                    $candles = is_array($rows) ? $this->parseKlines($rows) : [];
+
+                    if ($candles !== []) {
+                        Cache::forget(self::deadHostKey($host));
+                        // A real klines answer proves the host better than a
+                        // ping does, so share it with quotes and the order book.
+                        Cache::put(self::WORKING_HOST_KEY, $host, now()->addSeconds(self::WORKING_HOST_TTL_SECONDS));
+
+                        return $candles;
+                    }
+
+                    $error = 'empty or unparseable klines payload';
+                } else {
+                    $error = mb_substr(trim($response->body()), 0, 200);
+                }
+            } catch (\Throwable $e) {
+                $error = $e->getMessage();
+
+                // Connection-level failure (timeout, DNS, TLS): park the host
+                // briefly so the next request leads with one that works.
+                Cache::put(self::deadHostKey($host), true, now()->addSeconds(60));
+            }
+
+            Log::warning('Binance klines fetch failed.', [
+                'symbol' => $pair,
+                'interval' => $interval,
+                'host' => $host,
+                'attempt' => $attempt + 1,
+                'of' => count($sequence),
+                'status' => $status,
+                'error' => $error,
+            ]);
+
+            // 400 means Binance rejected the request itself (e.g. -1121 invalid
+            // symbol, -1120 invalid interval). Every host serves the same
+            // validation, so retrying elsewhere cannot help.
+            if ($status === 400) {
+                break;
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Configured hosts, with the last host known to work moved to the front.
+     *
+     * @return list<string>
+     */
+    private function candleHosts(): array
+    {
+        $hosts = array_values(array_unique(array_filter(array_map(
+            fn ($host) => rtrim((string) $host, '/'),
+            (array) config('services.binance.base_urls', []),
+        ))));
+
+        if ($hosts === [] && config('services.binance.base_url')) {
+            $hosts = [rtrim((string) config('services.binance.base_url'), '/')];
+        }
+
+        $working = Cache::get(self::WORKING_HOST_KEY);
+
+        if (is_string($working) && in_array($working, $hosts, true)) {
+            $hosts = [$working, ...array_values(array_diff($hosts, [$working]))];
+        }
+
+        return $hosts;
+    }
+
+    private static function deadHostKey(string $host): string
+    {
+        return 'market:binance:candles:dead-host:'.md5($host);
+    }
+
+    /**
+     * Binance klines are an array of arrays:
+     * [openTime, open, high, low, close, volume, closeTime, ...].
+     *
+     * @param  array<mixed>  $rows
+     * @return list<array{time: int, open: float, high: float, low: float, close: float, volume: float}>
+     */
+    private function parseKlines(array $rows): array
+    {
         $candles = [];
 
         foreach ($rows as $row) {
-            // [openTime, open, high, low, close, volume, ...]
             if (! is_array($row) || ! isset($row[0], $row[1], $row[2], $row[3], $row[4])) {
                 continue;
             }
@@ -215,24 +415,25 @@ public function __construct(?BinanceHostResolver $hosts = null)
             ];
         }
 
-        if ($candles !== []) {
-            Cache::put($cacheKey, $candles, now()->addSeconds(30));
-
-            // Past candles don't retroactively change, so the last known good
-            // series is safe to keep for far longer than the fresh TTL. It
-            // exists so a single dropped request or 2-second network hiccup
-            // degrades to a slightly stale chart instead of the UI's
-            // "Data candle tidak tersedia" panel — observed in practice, where
-            // one SOL request inside a healthy loop came back empty and blanked
-            // a chart that had rendered fine moments earlier.
-            Cache::put(
-                "market:binance:candles:lastgood:{$pair}:{$interval}:{$limit}",
-                $candles,
-                now()->addSeconds(self::LAST_GOOD_CANDLE_TTL_SECONDS)
-            );
-        }
-
         return $candles;
+    }
+
+    /**
+     * Fresh-cache lifetime per interval. The last bar of a 1m/5m series is
+     * still forming, so those stay short; higher timeframes barely move
+     * between requests and can be held longer.
+     */
+    private function candleCacheTtl(string $interval): int
+    {
+        $ttls = (array) config('market.binance_candle_cache_ttl', []);
+
+        return max(1, (int) ($ttls[$interval] ?? match ($interval) {
+            '1m' => 15,
+            '5m' => 30,
+            '15m' => 60,
+            '1h' => 120,
+            default => 300,
+        }));
     }
 
     /**
@@ -279,11 +480,17 @@ public function __construct(?BinanceHostResolver $hosts = null)
      */
     private function binanceQuotes(): array
     {
-        return Cache::remember(
+        // Single-flight (one upstream request per expiry, not one per
+        // concurrent visitor) and cache-only during page renders. An empty
+        // result is not cached: the circuit breaker already rate-limits
+        // retries against a dead host, and caching [] would pin "no Binance"
+        // for the full TTL after a one-off blip.
+        return UpstreamGuard::remember(
             self::CACHE_KEY,
-            config('market.binance_cache_ttl', 5),
+            (int) config('market.binance_cache_ttl', 5),
             fn () => $this->fetchBinanceQuotes(),
-        );
+            fn ($quotes) => $quotes !== [],
+        ) ?? [];
     }
 
     /**

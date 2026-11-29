@@ -177,7 +177,7 @@
                 Pantau pergerakan harga setiap aset secara lebih detail.
             </p>
 
-            <div x-data="marketChartsPanel(@js($chartAssets))" x-init="init()">
+            <div x-data="marketChartsPanel(@js($chartAssets))">
                 {{-- MAIN CHART --}}
                 <div class="w-full min-w-0 rounded-2xl border border-white/10 bg-white/[0.03] overflow-hidden mb-4 lg:mb-5">
                     <div class="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-white/10">

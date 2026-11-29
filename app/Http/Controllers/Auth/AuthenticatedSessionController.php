@@ -111,12 +111,18 @@ class AuthenticatedSessionController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
+        $isAdmin = auth()->user()?->role === 'admin';
+        
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();
-
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        // Clear admin session cookie if logging out as admin
+        if ($isAdmin) {
+            Cookie::queue(Cookie::forget('admin-session'));
+        }
+
+        return redirect()->route('landing');
     }
 }
